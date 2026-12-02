@@ -344,10 +344,17 @@ test("Plugin admin review updates only a pending Plugin submission", async () =>
   let values;
   const env = {
     ADMIN_TOKEN:"test-admin-token-with-at-least-thirty-two-characters",
-    DB:{prepare(sql){
-      assert.match(sql,/UPDATE plugin_submissions/);
-      return {bind(...args){values=args;return{run:async()=>({meta:{changes:1}})};};
-    }}
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /UPDATE plugin_submissions/);
+        return {
+          bind(...args) {
+            values = args;
+            return { run: async () => ({ meta: { changes: 1 } }) };
+          }
+        };
+      }
+    }
   };
   const id="123e4567-e89b-12d3-a456-426614174001";
   const response=await worker.fetch(new Request("https://extensions.test/api/admin/plugin-submissions/"+id,{
