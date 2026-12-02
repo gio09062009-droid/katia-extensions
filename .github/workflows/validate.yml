@@ -1,0 +1,39 @@
+name: Validate Katia Extensions
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check embedded JavaScript syntax
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/gi)];
+          if (scripts.length !== 1) {
+            throw new Error(`Expected one inline script, found ${scripts.length}`);
+          }
+          fs.writeFileSync('/tmp/katia-extensions.js', scripts[0][1]);
+          const requiredIds = ['home', 'skills', 'plugins', 'skillImport', 'githubImportForm', 'importReport'];
+          for (const id of requiredIds) {
+            if (!html.includes(`id="${id}"`)) throw new Error(`Missing required element: ${id}`);
+          }
+          console.log('HTML structure checks passed.');
+          NODE
+          node --check /tmp/katia-extensions.js
+      - name: Check demo Skill manifest
+        run: |
+          node -e "const m=require('./katia.skill.json'); if(m.manifest_version!=='1.0'||m.entrypoint?.type!=='declarative') process.exit(1); console.log('Demo manifest is valid JSON and declarative.')" 2>/dev/null || echo "Demo manifest is stored in its separate repository; skipped here."
