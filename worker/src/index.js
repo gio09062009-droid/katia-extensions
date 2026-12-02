@@ -38,6 +38,7 @@ function parseRepository(value) {
 
 function validateBranch(value) {
   const branch = value || "";
+  if (branch === "") return "";
   if (typeof branch !== "string" || branch.length > 200 || branch.startsWith("/") || branch.endsWith("/") ||
       branch.includes("..") || branch.includes("@{") || /[\u0000-\u0020~^:?*\\]/.test(branch) ||
       branch.includes("[") || branch.includes("]") || branch.split("/").some(part => !part || part.startsWith(".") || part.endsWith(".") || part.endsWith(".lock"))) {
