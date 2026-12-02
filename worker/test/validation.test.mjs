@@ -201,7 +201,7 @@ test("rate limiter blocks a submission before any GitHub request", async () => {
       headers: { "content-type": "application/json", "CF-Connecting-IP": "203.0.113.5" },
       body: JSON.stringify({ repository: "gio09062009-droid/katia-skill-demo" })
     }), {
-      SUBMISSION_LIMITER: { limit: async ({ key }) => { assert.equal(key, "203.0.113.5"); return { success: false }; },
+      SUBMISSION_LIMITER: { limit: async ({ key }) => { assert.equal(key, "203.0.113.5"); return { success: false }; } },
       DB: {}
     });
     assert.equal(response.status, 429);
