@@ -42,7 +42,7 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 
 <section id="skills" class="view">
  <button class="back" data-home>← Volver al centro</button>
- <div class="eyebrow">Catálogo</div><h1>Skills</h1><p class="muted">Capacidades basadas en instrucciones. Revisá cada Skill antes de instalarla.</p>
+ <div class="eyebrow">Catálogo</div><h1>Skills</h1><p class="muted">El catálogo muestra únicamente Skills aprobadas. Las marcas de instalación de esta versión siguen siendo demostrativas y no conectan Katia AI.</p>
  <div class="toolbar"><input id="search" class="field search" type="search" placeholder="Buscar una Skill..." aria-label="Buscar una Skill"><button class="btn" id="installedOnly">Instaladas</button></div>
  <div class="filters" id="filters"><button class="filter active" data-filter="Todas">Todas</button><button class="filter" data-filter="Productividad">Productividad</button><button class="filter" data-filter="Desarrollo">Desarrollo</button><button class="filter" data-filter="Creatividad">Creatividad</button></div>
  <div class="toolbar"><button class="btn primary" id="openGithubImport">＋ Importar desde GitHub</button></div><div id="skillCards" class="cards"></div>
@@ -79,15 +79,14 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 <footer>Prototipo independiente · Sin conexión con la producción de Katia AI</footer>
 </main>
 <script>
-const skills=[
- {id:'katia-demo-document-check',name:'Katia Demo Document Check',category:'Productividad',version:'1.0.0',source:'gio09062009-droid/katia-skill-demo',description:'Analiza documentos, resume su contenido y señala datos faltantes, contradicciones y ambigüedades.',features:['Resume el contenido con claridad.','Identifica datos faltantes y contradicciones.','Separa observaciones de sugerencias.'],icon:'▤',risk:'Sin permisos especiales declarados'}
-];
+let skills=[];
 const installedKey='katia_extensions_demo_installed_v1';
-let installed=readInstalled(),category='Todas',onlyInstalled=false,currentSkill=null;
+let installed=readInstalled(),category='Todas',onlyInstalled=false,currentSkill=null,analyzedSkill=null;
+const API_BASE='https://katia-extensions-skills-api.gio09062009.workers.dev';
 function readInstalled(){try{return JSON.parse(localStorage.getItem(installedKey)||'[]')}catch{return []}}
 function saveInstalled(){localStorage.setItem(installedKey,JSON.stringify(installed))}
 function show(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));window.scrollTo(0,0)}
-document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.open==='skills'){renderSkills();show('skills')}else show('plugins')}));
+document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.open==='skills'){show('skills');loadCatalog()}else show('plugins')}));
 document.querySelectorAll('[data-home]').forEach(b=>b.addEventListener('click',()=>show('home')));
 document.querySelector('[data-back-skills]').addEventListener('click',()=>{renderSkills();show('skills')});
 function renderSkills(){
@@ -95,7 +94,7 @@ function renderSkills(){
  const list=skills.filter(s=>(category==='Todas'||s.category===category)&&(!onlyInstalled||installed.includes(s.id))&&(!q||(s.name+' '+s.description+' '+s.category).toLowerCase().includes(q)));
  const root=document.getElementById('skillCards');
  root.innerHTML='';
- if(!list.length){root.innerHTML='<div class="empty">No encontramos Skills con esos filtros.</div>';return}
+ if(!list.length){root.innerHTML='<div class="empty">Todavía no hay Skills aprobadas con estos filtros. Podés enviar una desde GitHub para revisión.</div>';return}
  list.forEach(s=>{
   const active=installed.includes(s.id),article=document.createElement('article');article.className='card';
   const head=document.createElement('div');head.className='card-head';
@@ -105,20 +104,20 @@ function renderSkills(){
   const desc=document.createElement('p');desc.textContent=s.description;
   const actions=document.createElement('div');actions.className='card-actions';
   const details=document.createElement('button');details.className='btn';details.textContent='Ver detalles';details.addEventListener('click',()=>openDetail(s.id));
-  const install=document.createElement('button');install.className='btn primary';install.textContent=active?'Desinstalar':'Instalar';install.addEventListener('click',()=>toggleInstall(s.id));
+  const install=document.createElement('button');install.className='btn primary';install.textContent=active?'Quitar marca':'Simular instalación';install.addEventListener('click',()=>toggleInstall(s.id));
   actions.append(details,install);article.append(head,desc,actions);root.append(article);
  });
 }
 function toggleInstall(id){
  const s=skills.find(x=>x.id===id);if(!s)return;
- if(installed.includes(id)){installed=installed.filter(x=>x!==id);showNotice('Skill retirada de la lista local de demostración. No se modificó Katia AI.',false)}
- else{installed.push(id);showNotice('Skill marcada como instalada en esta demostración. Su contenido no se ejecutó ni se conectó con Katia AI.',true)}
+ if(installed.includes(id)){installed=installed.filter(x=>x!==id);showNotice('Se quitó la marca local de demostración. No se modificó Katia AI.',false)}
+ else{installed.push(id);showNotice('Marcada en esta demostración local. No se descargó ni ejecutó la Skill y no se modificó Katia AI.',true)}
  saveInstalled();renderSkills();
 }
 function showNotice(message,good){const n=document.getElementById('skillNotice');n.textContent=message;n.className='notice show'+(good?' good':'')}
 function openDetail(id){
  currentSkill=skills.find(s=>s.id===id);if(!currentSkill)return;const s=currentSkill,root=document.getElementById('detailContent');root.innerHTML='';
- const box=document.createElement('div');box.className='detail';const title=document.createElement('h2');title.textContent=s.name;const desc=document.createElement('p');desc.className='muted';desc.textContent=s.description;const meta=document.createElement('p');meta.className='meta';meta.textContent='Categoría: '+s.category+' · Versión: '+s.version;const source=document.createElement('p');source.className='meta';source.textContent='Repositorio: '+s.source;const risk=document.createElement('p');risk.className='meta';risk.textContent=s.risk;const listTitle=document.createElement('h3');listTitle.textContent='Qué ofrece';const ul=document.createElement('ul');s.features.forEach(f=>{const li=document.createElement('li');li.textContent=f;ul.append(li)});const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installed.includes(s.id)?'Desinstalar':'Instalar en esta demostración';btn.addEventListener('click',()=>{toggleInstall(s.id);openDetail(s.id)});box.append(title,desc,meta,source,risk,listTitle,ul,btn);root.append(box);show('skillDetail');
+ const box=document.createElement('div');box.className='detail';const title=document.createElement('h2');title.textContent=s.name;const desc=document.createElement('p');desc.className='muted';desc.textContent=s.description;const meta=document.createElement('p');meta.className='meta';meta.textContent='Categoría: '+s.category+' · Versión: '+s.version;const source=document.createElement('p');source.className='meta';source.textContent='Repositorio: '+s.source;const risk=document.createElement('p');risk.className='meta';risk.textContent=s.risk;const listTitle=document.createElement('h3');listTitle.textContent='Qué ofrece';const ul=document.createElement('ul');s.features.forEach(f=>{const li=document.createElement('li');li.textContent=f;ul.append(li)});const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installed.includes(s.id)?'Quitar marca':'Simular instalación';btn.addEventListener('click',()=>{toggleInstall(s.id);openDetail(s.id)});box.append(title,desc,meta,source,risk,listTitle,ul,btn);root.append(box);show('skillDetail');
 }
 
 const importForm=document.getElementById('githubImportForm');
@@ -158,7 +157,8 @@ function renderImportReport(manifest,instructions,owner,repo,branch){
  const caps=safeText('p','Capacidades declaradas: '+((manifest.capabilities||[]).join(', ')||'Ninguna'));caps.className='meta';
  const preview=safeText('pre',instructions.slice(0,1800)+(instructions.length>1800?'\n… (vista previa limitada)':''));preview.setAttribute('aria-label','Vista previa de instrucciones');
  box.append(metadata,source,caps,list,safeText('h3','Vista previa de instrucciones'),preview);
- const warning=safeText('p','Resultado: análisis completado. Esta Skill todavía NO está instalada ni aprobada para publicación. No se ejecutó ningún archivo.');warning.className='warn';box.append(warning);root.append(box);
+ const warning=safeText('p','Resultado: análisis preliminar completado. La Skill todavía no está enviada ni aprobada. El servidor volverá a validar el repositorio y guardará una copia vinculada a un commit exacto.');warning.className='warn';box.append(warning);
+ const submit=document.createElement('button');submit.className='btn primary';submit.textContent='Enviar a revisión';submit.addEventListener('click',()=>submitSkillForReview(owner+'/'+repo,branch,submit));box.append(submit);root.append(box);
 }
 importForm.addEventListener('submit',async event=>{
  event.preventDefault();const repoValue=document.getElementById('githubRepo').value.trim(),branch=document.getElementById('githubBranch').value.trim()||'main';
@@ -176,19 +176,48 @@ importForm.addEventListener('submit',async event=>{
   if(typeof manifest.name!=='string'||!manifest.name.trim()||manifest.name.length>100)throw new Error('El nombre falta o es demasiado largo.');
   if(typeof manifest.version!=='string'||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version))throw new Error('La versión debe seguir el formato semver básico, por ejemplo 1.0.0.');
   if(!manifest.entrypoint||manifest.entrypoint.type!=='declarative'||typeof manifest.entrypoint.path!=='string')throw new Error('Solo se aceptan puntos de entrada de tipo declarative.');
-  if(!Array.isArray(manifest.permissions)||manifest.permissions.some(x=>typeof x!=='string'))throw new Error('El campo permissions debe ser una lista de texto.');
-  if(manifest.permissions.length>40)throw new Error('El manifiesto declara demasiados permisos para esta revisión.');
-  if(manifest.categories!==undefined&&(!Array.isArray(manifest.categories)||manifest.categories.some(x=>typeof x!=='string')))throw new Error('El campo categories debe ser una lista de texto.');
-  if(manifest.capabilities!==undefined&&(!Array.isArray(manifest.capabilities)||manifest.capabilities.some(x=>typeof x!=='string')))throw new Error('El campo capabilities debe ser una lista de texto.');
+  for(const field of ['permissions','categories','capabilities']){
+   if(manifest[field]!==undefined&&(!Array.isArray(manifest[field])||manifest[field].length>40||manifest[field].some(x=>typeof x!=='string'||x.length>80)))throw new Error('El campo '+field+' debe ser una lista válida de texto.');
+   if(manifest[field]===undefined)manifest[field]=[];
+  }
   if(manifest.entrypoint.path.length>180||manifest.entrypoint.path.startsWith('/')||manifest.entrypoint.path.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')))throw new Error('La ruta del punto de entrada no está permitida.');
   if(!/\.(md|txt)$/i.test(manifest.entrypoint.path))throw new Error('El punto de entrada debe ser un archivo de texto .md o .txt.');
   const instructions=await githubContent(owner,repo,branch,manifest.entrypoint.path,262144);
   if(!instructions.trim())throw new Error('El archivo de instrucciones está vacío.');
-  renderImportReport(manifest,instructions,owner,repo,branch);importMessage('Análisis preliminar completado. Revisá el informe antes de continuar.',true);
+  analyzedSkill={repository:owner+'/'+repo,branch,manifest};renderImportReport(manifest,instructions,owner,repo,branch);importMessage('Análisis preliminar completado. Revisá el informe y enviá la Skill si querés que entre en revisión.',true);
  }catch(error){importMessage('No se pudo analizar: '+(error&&error.message?error.message:'error desconocido'));report.innerHTML=''}
  finally{button.disabled=false;button.textContent='Analizar repositorio'}
 });
 
+async function loadCatalog(){
+ const root=document.getElementById('skillNotice');
+ try{
+  const response=await fetch(API_BASE+'/api/skills/catalog',{headers:{Accept:'application/json'},cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok||!data.ok||!Array.isArray(data.skills))throw new Error(data.error||'No se pudo cargar el catálogo.');
+  skills=data.skills.map(item=>{
+   const manifest=item.manifest||{};
+   const cats=Array.isArray(manifest.categories)?manifest.categories:[];
+   const first=(cats[0]||'productivity').toLowerCase();
+   const categoryLabel=first.includes('dev')?'Desarrollo':first.includes('creat')?'Creatividad':'Productividad';
+   return {id:item.id,name:item.name,category:categoryLabel,version:item.version,source:item.repository,description:manifest.description||'Skill aprobada por revisión.',features:Array.isArray(manifest.capabilities)&&manifest.capabilities.length?manifest.capabilities:['Instrucciones declarativas revisadas.'],icon:'✦',risk:'Aprobada para publicación · commit '+String(item.commit_sha||'').slice(0,8),commitSha:item.commit_sha,approvedAt:item.approved_at};
+  });
+  renderSkills();root.textContent=skills.length?('Catálogo actualizado: '+skills.length+' Skill(s) aprobada(s).'):'Catálogo conectado. Todavía no hay Skills aprobadas.';root.className='notice show';
+ }catch(error){root.textContent='No se pudo actualizar el catálogo: '+(error.message||'error de conexión');root.className='notice show';renderSkills()}
+}
+async function submitSkillForReview(repository,branch,button){
+ if(!analyzedSkill||analyzedSkill.repository!==repository){importMessage('Primero analizá nuevamente este repositorio.',false);return}
+ if(!window.confirm('¿Enviar '+analyzedSkill.manifest.name+' a revisión? Todavía no se publicará ni instalará.'))return;
+ button.disabled=true;button.textContent='Enviando…';
+ try{
+  const payload={repository};if(branch)payload.branch=branch;
+  const response=await fetch(API_BASE+'/api/skills/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
+  const data=await response.json();
+  if(response.status===201&&data.ok){button.textContent='Enviada a revisión';importMessage('Envío recibido. Estado: pendiente de revisión. ID: '+data.submission.id+'. Todavía no aparece en el catálogo.',true);button.disabled=true;analyzedSkill=null;return}
+  if(response.status===409)throw new Error(data.error||'Esta versión ya fue enviada.');
+  throw new Error(data.error||'El servidor rechazó el envío (HTTP '+response.status+').');
+ }catch(error){importMessage('No se pudo enviar: '+(error.message||'error de conexión'));button.disabled=false;button.textContent='Reintentar envío'}
+}
 document.getElementById('search').addEventListener('input',renderSkills);
 document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{category=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderSkills()}));
 document.getElementById('installedOnly').addEventListener('click',e=>{onlyInstalled=!onlyInstalled;e.currentTarget.classList.toggle('primary',onlyInstalled);e.currentTarget.textContent=onlyInstalled?'Ver todas':'Instaladas';renderSkills()});
