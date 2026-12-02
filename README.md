@@ -11,7 +11,7 @@ Espacio de desarrollo independiente para reunir **Skills** y **Plugins** de Kati
 - [x] Ficha de detalles y funciones de demostración para instalar/desinstalar.
 - [x] Análisis preliminar de Skills desde repositorios públicos de GitHub (solo lectura; sin instalación ni ejecución).
 - [ ] Catálogo y motor de Plugins.
-- [ ] Permisos, administración persistente y pruebas de seguridad.
+- [x] API independiente para recibir Skills y ponerlas en revisión humana (código preparado; aún no desplegado).
 - [ ] Integración futura con Katia AI.
 
 ## Probar el prototipo
@@ -29,9 +29,13 @@ Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de de
 5. Mantener los plugins gratuitos.
 6. Aplicar permisos mínimos y revisar la seguridad antes de habilitar ejecuciones.
 
+## Backend independiente de Skills
+
+El Worker y la migración D1 están en `worker/`. El backend permite registrar una versión fijada a un commit de GitHub, conservar una instantánea, revisar envíos de forma privada y publicar en el catálogo solo lo aprobado. Requiere un Worker, una D1 y un limitador nuevos; la plantilla de configuración contiene valores ficticios. **El backend todavía no está desplegado ni conectado al sitio.** Consultá `worker/README.md` para rutas, configuración, límites y pruebas.
+
 ## Próximos pasos
 
-1. Completar un backend independiente para validar paquetes del lado servidor y registrar envíos para revisión humana.
-2. Diseñar el motor de Plugins por separado, con manifiesto, permisos revocables y aislamiento.
-3. Implementar instalación real de Skills solo después de superar las revisiones y pruebas de seguridad.
-4. Integrar con Katia AI en una etapa posterior, con autorización específica y sin tocar la producción durante este prototipo.
+1. Crear y configurar los recursos independientes de Cloudflare, con revisión previa de los permisos y costos.
+2. Conectar el formulario de envío y el catálogo del frontend al backend una vez probado.
+3. Diseñar el motor de Plugins por separado, con manifiesto, permisos revocables y aislamiento.
+4. Implementar instalación real de Skills e integración con Katia AI solo después de superar revisiones y pruebas de seguridad, y con autorización específica.
