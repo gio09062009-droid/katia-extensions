@@ -1,3 +1,5 @@
+import { validatePluginExecution, getBuiltinAdapter } from "./plugin-engine.js";
+
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_INSTRUCTIONS_BYTES = 256 * 1024;
 const BUILTIN_ORIGINS = new Set(["https://gio09062009-droid.github.io"]);
@@ -322,9 +324,10 @@ function validatePluginManifest(m) {
   const ids = new Set();
   for (const a of m.actions) {
     if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("Cada acción debe ser un objeto.");
-    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk"].includes(k)) throw new Error("Campo de acción no permitido.");
+    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk","permission"].includes(k)) throw new Error("Campo de acción no permitido.");
     if (typeof a.id !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}$/.test(a.id) || ids.has(a.id)) throw new Error("ID de acción inválido o repetido.");
     ids.add(a.id);
+    if (a.permission !== undefined && (typeof a.permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(a.permission) || !m.permissions.includes(a.permission))) throw new Error("Cada permiso de acción debe estar declarado en permissions.");
     if (typeof a.name !== "string" || !a.name.trim() || a.name.length > 80) throw new Error("Nombre de acción inválido.");
     if (typeof a.description !== "string" || !a.description.trim() || a.description.length > 300) throw new Error("Descripción de acción inválida.");
     if (!["GET","POST","PUT","PATCH","DELETE"].includes(a.method)) throw new Error("Método HTTP de acción no permitido.");
@@ -433,7 +436,7 @@ async function pluginIdentityChallenge(request, env) {
   if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
   let body;
   try{body=await readJsonLimited(request,4096);}catch{return json({ok:false,error:"JSON inválido."},400);}
-  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall"];
+  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall","/api/plugins/execute"];
   if(!body||typeof body.publicKeySpki!=="string"||body.publicKeySpki.length>1024||
      !allowed.includes(body.targetPath)||!body.payload||typeof body.payload!=="object"||Array.isArray(body.payload)) {
     return json({ok:false,error:"La identidad o acción solicitada no es válida."},400);
@@ -527,7 +530,39 @@ async function handlePluginInstallRoute(request,env,path) {
   return json({ok:false,error:"Ruta de instalación no encontrada."},404);
 }
 
-export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize, verifyPluginDevice, pluginB64UrlEncode };
+
+async function executePluginAction(request, env) {
+  if (!env.DB || !env.PLUGIN_SUBMISSION_LIMITER) return json({ ok:false, error:"El motor de Plugins no está configurado." },503);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const limit=await env.PLUGIN_SUBMISSION_LIMITER.limit({key:"plugin-execute:"+ip});
+  if(!limit.success)return json({ok:false,error:"Demasiadas ejecuciones. Intentá más tarde."},429);
+  let body;
+  try{body=await readJsonLimited(request,12288);}catch(e){return json({ok:false,error:e.message==="La solicitud es demasiado grande."?e.message:"JSON inválido."},e.message==="La solicitud es demasiado grande."?413:400);}
+  const input=validatePluginExecution(body);
+  if(input.error)return json({ok:false,error:input.error},400);
+  const auth=await verifyPluginDevice(env,"/api/plugins/execute",body);
+  if(auth.error)return json({ok:false,error:auth.error},auth.status);
+  const row=await env.DB.prepare(
+    "SELECT i.granted_permissions_json,i.status,s.manifest_json FROM plugin_installs i JOIN plugin_submissions s ON s.plugin_id=i.plugin_id AND s.plugin_version=i.plugin_version AND s.commit_sha=i.commit_sha AND s.status='approved' WHERE i.device_id=? AND i.plugin_id=? LIMIT 1"
+  ).bind(auth.deviceId,input.pluginId).first();
+  if(!row)return json({ok:false,error:"El Plugin no está instalado o ya no está aprobado."},404);
+  if(row.status!=="enabled")return json({ok:false,error:"El Plugin está desactivado."},403);
+  let manifest,granted;
+  try{manifest=JSON.parse(row.manifest_json);granted=JSON.parse(row.granted_permissions_json);}catch{return json({ok:false,error:"No se pudo validar la configuración del Plugin."},500);}
+  const decision=validatePluginExecution(body,{manifest,grantedPermissions:granted});
+  if(decision.error)return json({ok:false,error:decision.error},decision.status||403);
+  const adapter=getBuiltinAdapter(input.pluginId);
+  if(!adapter)return json({ok:false,error:"Este Plugin todavía no tiene un conector oficial habilitado.",code:"ADAPTER_NOT_CONFIGURED",pluginId:input.pluginId,actionId:input.actionId},501);
+  // Provider calls are intentionally delegated only to a reviewed built-in adapter.
+  try {
+    const result=await adapter.execute({action:decision.action,input:input.input,env,deviceId:auth.deviceId});
+    return json({ok:true,pluginId:input.pluginId,actionId:input.actionId,result});
+  } catch {
+    return json({ok:false,error:"El conector no pudo completar la acción."},502);
+  }
+}
+
+export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize, verifyPluginDevice, pluginB64UrlEncode, validatePluginExecution };
 
 export default {
   async fetch(request, env) {
@@ -547,6 +582,8 @@ export default {
       response = await publicPluginCatalog(env);
     } else if (url.pathname === "/api/plugins/identity/challenge" && request.method === "POST") {
       response = await pluginIdentityChallenge(request, env);
+    } else if (url.pathname === "/api/plugins/execute" && request.method === "POST") {
+      response = await executePluginAction(request, env);
     } else if (["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall"].includes(url.pathname) && request.method === "POST") {
       response = await handlePluginInstallRoute(request, env, url.pathname);
     } else if (url.pathname === "/api/admin/submissions" && request.method === "GET") {
