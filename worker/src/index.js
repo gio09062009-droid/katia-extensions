@@ -11,15 +11,22 @@ function json(data, status = 200, headers = {}) {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
-  const isAllowed = allowed.includes(origin) || BUILTIN_ORIGINS.has(origin);
-  return isAllowed ? {
-    "access-control-allow-origin": origin,
+  const pathname = new URL(request.url).pathname;
+  const headers = {
     "access-control-allow-methods": "GET, POST, PATCH, OPTIONS",
     "access-control-allow-headers": "content-type, authorization",
     "access-control-max-age": "86400",
     "vary": "Origin"
-  } : {};
+  };
+  // Public catalog, submission, and device-proof APIs carry no browser cookies
+  // or provider credentials. Wildcard CORS keeps GitHub Pages sub-apps and
+  // embedded clients interoperable; device actions still require ECDSA proof.
+  if (pathname.startsWith("/api/") && !pathname.startsWith("/api/admin/")) {
+    return { ...headers, "access-control-allow-origin": "*" };
+  }
+  const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
+  const isAllowed = allowed.includes(origin) || BUILTIN_ORIGINS.has(origin);
+  return isAllowed ? { ...headers, "access-control-allow-origin": origin } : {};
 }
 
 function withCors(response, headers) {
@@ -528,7 +535,7 @@ export default {
     const url = new URL(request.url);
     let response;
     if (url.pathname === "/health" && request.method === "GET") {
-      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.0" });
+      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.1" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
