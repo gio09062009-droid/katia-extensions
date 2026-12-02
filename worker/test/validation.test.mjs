@@ -142,20 +142,16 @@ test("full submit route snapshots a pinned GitHub commit and queues review", asy
   const requested = [];
   globalThis.fetch = async (input) => {
     const url = new URL(input);
-    requested.push(url.pathname);
-    let body;
-    if (url.pathname === "/repos/gio09062009-droid/katia-skill-demo") {
-      body = { private: false, archived: false, disabled: false, default_branch: "main" };
-    } else if (url.pathname === "/repos/gio09062009-droid/katia-skill-demo/git/ref/heads/main") {
-      body = { object: { sha } };
-    } else if (url.pathname.endsWith("/contents/katia.skill.json")) {
-      body = { type: "file", encoding: "base64", size: Buffer.byteLength(manifestText), content: Buffer.from(manifestText).toString("base64") };
-    } else if (url.pathname.endsWith("/contents/instructions.md")) {
-      body = { type: "file", encoding: "base64", size: Buffer.byteLength(instructions), content: Buffer.from(instructions).toString("base64") };
-    } else {
-      return new Response("not found", { status: 404 });
+    requested.push(url.hostname + url.pathname);
+    if (url.hostname === "github.com" && url.pathname === "/gio09062009-droid/katia-skill-demo") {
+      return new Response('<meta name="octolytics-dimension-repository_default_branch" content="main" />', { status: 200 });
     }
-    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    if (url.hostname === "github.com" && url.pathname.endsWith("/commits/main.atom")) {
+      return new Response('<feed><entry><id>tag:github.com,2008:Grit::Commit/' + sha + '</id></entry></feed>', { status: 200 });
+    }
+    if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/" + sha + "/katia.skill.json")) return new Response(manifestText, { status: 200 });
+    if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/" + sha + "/instructions.md")) return new Response(instructions, { status: 200 });
+    return new Response("not found", { status: 404 });
   };
 
   let insertValues;
@@ -182,10 +178,10 @@ test("full submit route snapshots a pinned GitHub commit and queues review", asy
     assert.equal(insertValues[6], sha);
     assert.equal(insertValues[8], instructions);
     assert.deepEqual(requested, [
-      "/repos/gio09062009-droid/katia-skill-demo",
-      "/repos/gio09062009-droid/katia-skill-demo/git/ref/heads/main",
-      "/repos/gio09062009-droid/katia-skill-demo/contents/katia.skill.json",
-      "/repos/gio09062009-droid/katia-skill-demo/contents/instructions.md"
+      "github.com/gio09062009-droid/katia-skill-demo",
+      "github.com/gio09062009-droid/katia-skill-demo/commits/main.atom",
+      "raw.githubusercontent.com/gio09062009-droid/katia-skill-demo/" + sha + "/katia.skill.json",
+      "raw.githubusercontent.com/gio09062009-droid/katia-skill-demo/" + sha + "/instructions.md"
     ]);
   } finally {
     globalThis.fetch = originalFetch;
@@ -310,13 +306,11 @@ test("full Plugin submit route snapshots a declarative manifest and queues revie
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = new URL(input);
-    let body;
-    if (url.pathname === "/repos/gio09062009-droid/katia-plugin-demo") body = { private:false, archived:false, disabled:false, default_branch:"main" };
-    else if (url.pathname.endsWith("/git/ref/heads/main")) body = { object:{sha} };
-    else if (url.pathname.endsWith("/contents/katia.plugin.json")) body = { type:"file", encoding:"base64", size:Buffer.byteLength(manifestText), content:Buffer.from(manifestText).toString("base64") };
-    else if (url.pathname.endsWith("/contents/instructions.md")) body = { type:"file", encoding:"base64", size:Buffer.byteLength(instructions), content:Buffer.from(instructions).toString("base64") };
-    else return new Response("not found", { status:404 });
-    return new Response(JSON.stringify(body), { status:200, headers:{"content-type":"application/json"} });
+    if (url.hostname === "github.com" && url.pathname === "/gio09062009-droid/katia-plugin-demo") return new Response('<meta name="octolytics-dimension-repository_default_branch" content="main" />', { status:200 });
+    if (url.hostname === "github.com" && url.pathname.endsWith("/commits/main.atom")) return new Response('<feed><entry><id>tag:github.com,2008:Grit::Commit/' + sha + '</id></entry></feed>', { status:200 });
+    if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/" + sha + "/katia.plugin.json")) return new Response(manifestText, { status:200 });
+    if (url.hostname === "raw.githubusercontent.com" && url.pathname.endsWith("/" + sha + "/instructions.md")) return new Response(instructions, { status:200 });
+    return new Response("not found", { status:404 });
   };
   let inserted;
   const env = {
