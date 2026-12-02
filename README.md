@@ -17,7 +17,7 @@ GitHub Pages está publicado desde `main` / raíz. La interfaz se abrió en nave
 - [x] API de Skills desplegada.
 - [x] Motor de Plugins declarativo independiente dentro de la API (rutas, validación, tabla y límite de envíos propios).
 - [x] Primera fase del motor de acciones: identidad ECDSA, estado de instalación/aprobación, permisos y confirmación explícita de escrituras.
-- [ ] Adaptadores oficiales de proveedores y conexiones reales (pendiente elegir proveedor y configurar autenticación).
+- [x] Primer adaptador oficial: Google Calendar de solo lectura (implementación en rama; pendiente configurar OAuth y desplegar).
 - [x] D1 independiente y migraciones aplicadas.
 - [x] Importación desde GitHub y envío a revisión para Skills.
 - [x] Importación desde GitHub y envío a revisión para Plugins.
@@ -38,6 +38,16 @@ GitHub Pages está publicado desde `main` / raíz. La interfaz se abrió en nave
 5. El catálogo público muestra únicamente envíos con estado `approved`.
 
 Formato: `katia.skill.json` con punto de entrada declarativo `.md` o `.txt`.
+
+## Primer conector oficial: Google Calendar
+
+El adaptador `google-calendar-reader` consulta próximos eventos mediante Google Calendar API REST y solicita solo el scope `calendar.readonly`. No crea, edita ni elimina eventos. Los tokens de renovación se cifran en el Worker antes de guardarse en D1.
+
+Google Calendar API puede usarse sin cargos en el nivel Standard y no requiere asociar una cuenta de facturación. Mantendremos ese nivel; no activaremos el nivel Scaled ni servicios de pago. La cuota estándar tiene límites de uso. <https://developers.google.com/workspace/calendar/api/guides/quotas>
+
+Antes de conectar una cuenta faltan tareas de configuración manual: crear el cliente OAuth de tipo aplicación web, registrar el callback del Worker, añadir los secretos privados a Cloudflare y aplicar la migración `0004_google_calendar.sql`. En modo de prueba externo de Google, la cuenta debe añadirse como test user y el refresh token caduca a los 7 días. <https://developers.google.com/identity/protocols/oauth2>
+
+El manifiesto y las instrucciones de referencia están en [examples/google-calendar-reader](examples/google-calendar-reader/). El adaptador está en la rama de desarrollo; no está desplegado ni conectado a cuentas reales.
 
 ## Flujo de Plugins
 
