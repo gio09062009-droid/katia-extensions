@@ -41,7 +41,7 @@ Formato: `katia.skill.json` con punto de entrada declarativo `.md` o `.txt`.
 
 1. Desde **Implementar Plugin**, se ingresa un repositorio público y una rama.
 2. La interfaz analiza `katia.plugin.json`, proveedor, tipo de autenticación, permisos y acciones.
-3. La API vuelve a validar y fija el envío a un commit SHA inmutable.
+3. La API vuelve a validar, resuelve la rama mediante el feed público de commits de GitHub y fija el envío a un commit SHA inmutable.
 4. D1 guarda el Plugin en una tabla separada, con estado `pending_review`.
 5. El catálogo público muestra únicamente Plugins aprobados.
 
