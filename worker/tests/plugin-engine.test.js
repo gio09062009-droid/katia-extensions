@@ -37,9 +37,9 @@ test("requires the action permission to be declared and granted", () => {
 });
 
 test("requires explicit confirmation for write actions", () => {
-  const context = { manifest, grantedPermissions: ["calendar.write"] };
-  assert.equal(validatePluginExecution({ pluginId: "calendar-reader", actionId: "delete-event" }, context).status, 403);
   const writeManifest = { ...manifest, permissions: ["calendar.write"] };
+  const context = { manifest: writeManifest, grantedPermissions: ["calendar.write"] };
+  assert.equal(validatePluginExecution({ pluginId: "calendar-reader", actionId: "delete-event" }, context).status, 409);
   const confirmed = validatePluginExecution(
     { pluginId: "calendar-reader", actionId: "delete-event", confirmWrite: true },
     { manifest: writeManifest, grantedPermissions: ["calendar.write"] }
