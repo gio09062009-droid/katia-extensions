@@ -1,6 +1,10 @@
+import { executeGoogleCalendarAction } from "./google-calendar.js";
+
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,79}$/;
 const ACTION_PATTERN = /^[a-z0-9][a-z0-9-]{1,49}$/;
-const BUILTIN_ADAPTERS = Object.freeze({});
+const BUILTIN_ADAPTERS = Object.freeze({
+  "google-calendar-reader": Object.freeze({ execute: executeGoogleCalendarAction })
+});
 
 /**
  * Parse the public request shape. This function does not authorize execution.
