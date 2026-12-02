@@ -465,3 +465,44 @@ test("admin API preflights remain restricted to the official GitHub Pages origin
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), null);
 });
+
+
+test("verifies one-use ECDSA Plugin device proofs against the exact action", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const spki = await crypto.subtle.exportKey("spki", pair.publicKey);
+  const publicKeySpki = _test.pluginB64UrlEncode(new Uint8Array(spki));
+  const path = "/api/plugins/install";
+  const payload = { pluginId: "katia-demo-calendar", version: "1.0.0", approved: true, grantedPermissions: ["calendar.read"] };
+  const contextHash = await _test.pluginContextHash(path, payload);
+  const challengeId = "test-device-challenge";
+  const expiresAt = Math.floor(Date.now() / 1000) + 120;
+  const message = JSON.stringify({ iss: "katia-extensions", aud: "katia-plugins", challengeId, contextHash, expiresAt });
+  const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(message));
+  const row = { challenge_id: challengeId, public_key_spki: publicKeySpki, context_hash: contextHash, message, expires_at: expiresAt, used_at: null };
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return {
+            first: async () => row,
+            run: async () => {
+              if (row.used_at !== null) return { meta: { changes: 0 } };
+              row.used_at = Math.floor(Date.now() / 1000);
+              return { meta: { changes: 1 } };
+            }
+          };
+        }
+      };
+    }
+  };
+  const body = { ...payload, deviceProof: { challengeId, publicKeySpki, signature: _test.pluginB64UrlEncode(new Uint8Array(signature)) } };
+  const verified = await _test.verifyPluginDevice({ DB: db }, path, body);
+  assert.match(verified.deviceId, /^device:/);
+  const replay = await _test.verifyPluginDevice({ DB: db }, path, body);
+  assert.equal(replay.status, 401);
+});
+
+test("rejects missing Plugin device proofs", async () => {
+  const result = await _test.verifyPluginDevice({ DB: {} }, "/api/plugins/installed", {});
+  assert.equal(result.status, 401);
+});
