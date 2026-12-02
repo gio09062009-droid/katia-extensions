@@ -126,6 +126,12 @@ La interfaz de GitHub Pages incluye **Administración**. El panel:
 
 El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se puede recuperar desde Cloudflare. Antes del primer acceso, el propietario debe reemplazarlo en Cloudflare por un valor aleatorio propio de al menos 32 caracteres y usar ese mismo valor en el panel. Nunca ponerlo en el frontend, repositorio, URL ni chat.
 
+## Instalación de Plugins
+
+La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
+
+La instalación registra y habilita el paquete declarativo; no ejecuta código del repositorio ni realiza llamadas a los proveedores. La ejecución real de acciones externas y la gestión segura de credenciales requieren una fase de conectores/OAuth independiente.
+
 ## Límites y seguridad
 
 - Repositorios públicos, activos y no archivados.
@@ -144,8 +150,9 @@ El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se 
 
 - `migrations/0001_initial.sql`: tabla `skill_submissions`.
 - `migrations/0002_plugins.sql`: tabla `plugin_submissions`.
+- `migrations/0003_plugin_installs.sql`: desafíos ECDSA de un solo uso e instalaciones por dispositivo.
 
-Las migraciones ya están aplicadas en la base D1 independiente de Katia Extensions.
+Las migraciones `0001`, `0002` y `0003` están aplicadas en la base D1 independiente de Katia Extensions.
 
 ## Pruebas
 
