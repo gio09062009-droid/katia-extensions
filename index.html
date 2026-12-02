@@ -181,6 +181,7 @@ importForm.addEventListener('submit',async event=>{
   if(manifest.categories!==undefined&&(!Array.isArray(manifest.categories)||manifest.categories.some(x=>typeof x!=='string')))throw new Error('El campo categories debe ser una lista de texto.');
   if(manifest.capabilities!==undefined&&(!Array.isArray(manifest.capabilities)||manifest.capabilities.some(x=>typeof x!=='string')))throw new Error('El campo capabilities debe ser una lista de texto.');
   if(manifest.entrypoint.path.length>180||manifest.entrypoint.path.startsWith('/')||manifest.entrypoint.path.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')))throw new Error('La ruta del punto de entrada no está permitida.');
+  if(!/\\.(md|txt)$/i.test(manifest.entrypoint.path))throw new Error('El punto de entrada debe ser un archivo de texto .md o .txt.');
   const instructions=await githubContent(owner,repo,branch,manifest.entrypoint.path,262144);
   if(!instructions.trim())throw new Error('El archivo de instrucciones está vacío.');
   renderImportReport(manifest,instructions,owner,repo,branch);importMessage('Análisis preliminar completado. Revisá el informe antes de continuar.',true);
