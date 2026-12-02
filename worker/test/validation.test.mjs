@@ -121,3 +121,112 @@ test("preflight requests return 204 for the allowed origin", async () => {
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-methods"), "GET, POST, PATCH, OPTIONS");
 });
+
+
+test("full submit route snapshots a pinned GitHub commit and queues review", async () => {
+  const manifest = {
+    manifest_version: "1.0",
+    id: "katia-test-skill",
+    name: "Katia Test Skill",
+    version: "1.0.0",
+    description: "Temporary automated test fixture.",
+    permissions: [],
+    categories: ["productivity"],
+    capabilities: ["test"],
+    entrypoint: { type: "declarative", path: "instructions.md" }
+  };
+  const manifestText = JSON.stringify(manifest);
+  const instructions = "This is a harmless declarative test instruction.";
+  const sha = "a".repeat(40);
+  const originalFetch = globalThis.fetch;
+  const requested = [];
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    requested.push(url.pathname);
+    let body;
+    if (url.pathname === "/repos/gio09062009-droid/katia-skill-demo") {
+      body = { private: false, archived: false, disabled: false, default_branch: "main" };
+    } else if (url.pathname === "/repos/gio09062009-droid/katia-skill-demo/git/ref/heads/main") {
+      body = { object: { sha } };
+    } else if (url.pathname.endsWith("/contents/katia.skill.json")) {
+      body = { type: "file", encoding: "base64", size: Buffer.byteLength(manifestText), content: Buffer.from(manifestText).toString("base64") };
+    } else if (url.pathname.endsWith("/contents/instructions.md")) {
+      body = { type: "file", encoding: "base64", size: Buffer.byteLength(instructions), content: Buffer.from(instructions).toString("base64") };
+    } else {
+      return new Response("not found", { status: 404 });
+    }
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  let insertValues;
+  const env = {
+    SUBMISSION_LIMITER: { limit: async () => ({ success: true }) },
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /INSERT INTO skill_submissions/);
+        return { bind(...values) { insertValues = values; return { run: async () => ({ success: true }) }; } };
+      }
+    }
+  };
+
+  try {
+    const response = await worker.fetch(new Request("https://extensions.test/api/skills/submit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ repository: "gio09062009-droid/katia-skill-demo", branch: "main" })
+    }), env);
+    const data = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(data.submission.status, "pending_review");
+    assert.equal(data.submission.commit_sha, sha);
+    assert.equal(insertValues[6], sha);
+    assert.equal(insertValues[8], instructions);
+    assert.deepEqual(requested, [
+      "/repos/gio09062009-droid/katia-skill-demo",
+      "/repos/gio09062009-droid/katia-skill-demo/git/ref/heads/main",
+      "/repos/gio09062009-droid/katia-skill-demo/contents/katia.skill.json",
+      "/repos/gio09062009-droid/katia-skill-demo/contents/instructions.md"
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("rate limiter blocks a submission before any GitHub request", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("GitHub must not be called when rate limited"); };
+  try {
+    const response = await worker.fetch(new Request("https://extensions.test/api/skills/submit", {
+      method: "POST",
+      headers: { "content-type": "application/json", "CF-Connecting-IP": "203.0.113.5" },
+      body: JSON.stringify({ repository: "gio09062009-droid/katia-skill-demo" })
+    }), {
+      SUBMISSION_LIMITER: { limit: async ({ key }) => { assert.equal(key, "203.0.113.5"); return { success: false }; },
+      DB: {}
+    });
+    assert.equal(response.status, 429);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("admin review changes only a pending submission", async () => {
+  let values;
+  const env = {
+    ADMIN_TOKEN: "test-admin-token-with-at-least-thirty-two-characters",
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /UPDATE skill_submissions/);
+        return { bind(...args) { values = args; return { run: async () => ({ meta: { changes: 1 } }) }; } };
+      }
+    }
+  };
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  const response = await worker.fetch(new Request("https://extensions.test/api/admin/submissions/" + id, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", "authorization": "Bearer " + env.ADMIN_TOKEN },
+    body: JSON.stringify({ decision: "approved", note: "Reviewed in automated test." })
+  }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(values, ["approved", "Reviewed in automated test.", id]);
+});
