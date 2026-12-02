@@ -240,9 +240,10 @@ function validatePluginManifest(m) {
   for (const k of Object.keys(m.provider)) if (!["name","website"].includes(k)) throw new Error("Campo de proveedor no permitido.");
   if (typeof m.provider.name !== "string" || !m.provider.name.trim() || m.provider.name.length > 100) throw new Error("Nombre de proveedor inválido.");
   if (m.provider.website !== undefined) {
+    if (typeof m.provider.website !== "string" || m.provider.website.length > 200) throw new Error("El sitio del proveedor debe ser una URL HTTPS válida.");
     let u;
     try { u = new URL(m.provider.website); } catch { throw new Error("El sitio del proveedor debe ser una URL HTTPS válida."); }
-    if (u.protocol !== "https:" || !u.hostname || u.hostname === "localhost" || u.hostname.endsWith(".local")) throw new Error("El sitio del proveedor debe usar HTTPS y un dominio público.");
+    if (u.protocol !== "https:" || !u.hostname || u.username || u.password || u.hostname === "localhost" || u.hostname.endsWith(".local")) throw new Error("El sitio del proveedor debe usar HTTPS y un dominio público, sin credenciales.");
   }
   if (!m.auth || typeof m.auth !== "object" || Array.isArray(m.auth)) throw new Error("Falta declarar la autenticación.");
   for (const k of Object.keys(m.auth)) if (k !== "type") throw new Error("No se permiten credenciales dentro del manifiesto.");
@@ -344,7 +345,7 @@ export default {
     const url = new URL(request.url);
     let response;
     if (url.pathname === "/health" && request.method === "GET") {
-      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.1.0" });
+      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.2.0" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
