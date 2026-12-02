@@ -112,7 +112,19 @@ Rechazar:
 
 El endpoint de revisión solo cambia un envío que todavía esté en `pending_review`. La aprobación publica la ficha en el catálogo; no instala ni ejecuta la extensión.
 
-No hay todavía un panel de moderación visual. Nunca poner el token en el frontend, el repositorio o una URL.
+El panel visual de moderación está en la interfaz pública bajo **Administración**; las rutas siguen protegidas por Bearer token. Nunca poner el token en el frontend, el repositorio o una URL.
+
+
+## Panel privado de moderación
+
+La interfaz de GitHub Pages incluye **Administración**. El panel:
+- Consulta las colas de Skills y Plugins pendientes.
+- Muestra manifiesto e instrucciones como texto no ejecutable.
+- Permite aprobar o rechazar un envío.
+- Exige una nota para rechazar.
+- Mantiene el token solo en memoria de la página; lo borra al salir o recargar y no lo guarda en `localStorage`.
+
+El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se puede recuperar desde Cloudflare. Antes del primer acceso, el propietario debe reemplazarlo en Cloudflare por un valor aleatorio propio de al menos 32 caracteres y usar ese mismo valor en el panel. Nunca ponerlo en el frontend, repositorio, URL ni chat.
 
 ## Límites y seguridad
 
@@ -125,7 +137,7 @@ No hay todavía un panel de moderación visual. Nunca poner el token en el front
 - CORS limitado al origen de GitHub Pages.
 - Solo extensiones aprobadas aparecen en los catálogos públicos.
 - Sin ejecución de código, instalación de paquetes, acceso a credenciales ni llamadas a proveedores.
-- Moderación privada con secreto.
+- Moderación privada con secreto y panel visual en GitHub Pages.
 - El contenido enviado es no confiable y debe revisarse antes de aprobarlo.
 
 ## Migraciones
