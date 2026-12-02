@@ -1,6 +1,5 @@
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_INSTRUCTIONS_BYTES = 256 * 1024;
-const GITHUB_API = "https://api.github.com";
 const BUILTIN_ORIGINS = new Set(["https://gio09062009-droid.github.io"]);
 
 function json(data, status = 200, headers = {}) {
@@ -70,12 +69,6 @@ function validateManifest(manifest) {
   if (manifest.categories === undefined) manifest.categories = [];
   if (manifest.capabilities === undefined) manifest.capabilities = [];
   return manifest;
-}
-
-function decodeBase64Utf8(value) {
-  const binary = atob(value.replace(/\s/g, ""));
-  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
 async function readResponseText(response, maxBytes, label) {
@@ -161,7 +154,7 @@ async function loadSkillSnapshot(repository, branchInput) {
   const { owner, repo } = parseRepository(repository);
   const branch = validateBranch(branchInput);
   const metadata = await githubRepositoryMetadata(owner, repo);
-  const selectedBranch = branch || metadata.default_branch;
+  const selectedBranch = branch || validateBranch(metadata.default_branch);
   if (!selectedBranch) throw new Error("No se pudo determinar la rama predeterminada. Especificá una rama.");
   const commitSha = await resolveGitHubCommit(owner, repo, selectedBranch);
   const manifestText = await readGitHubFile(owner, repo, commitSha, "katia.skill.json", MAX_MANIFEST_BYTES);
@@ -327,7 +320,7 @@ async function loadPluginSnapshot(repository, branchInput) {
   const { owner, repo } = parseRepository(repository);
   const branch = validateBranch(branchInput);
   const meta = await githubRepositoryMetadata(owner, repo);
-  const selected = branch || meta.default_branch;
+  const selected = branch || validateBranch(meta.default_branch);
   if (!selected) throw new Error("No se pudo determinar la rama predeterminada. Especificá una rama.");
   const sha = await resolveGitHubCommit(owner, repo, selected);
   const raw = await readGitHubFile(owner, repo, sha, "katia.plugin.json", MAX_MANIFEST_BYTES);
