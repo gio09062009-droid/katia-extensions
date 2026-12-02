@@ -404,7 +404,7 @@ async function adminPluginReview(request, env, id) {
 function pluginB64UrlEncode(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
 }
 function pluginB64UrlDecode(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{40,2048}$/.test(value)) throw new Error("Prueba de dispositivo inválida.");
