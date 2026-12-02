@@ -132,7 +132,10 @@ function readInstalled(){try{const v=JSON.parse(localStorage.getItem(installedKe
 function saveInstalled(){try{localStorage.setItem(installedKey,JSON.stringify(installed))}catch{showNotice('El navegador no permitió guardar la marca local.',false)}}
 function readInstalledPlugins(){try{const v=JSON.parse(localStorage.getItem(pluginInstalledKey)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch{return []}}
 function saveInstalledPlugins(){try{localStorage.setItem(pluginInstalledKey,JSON.stringify(installedPlugins))}catch{pluginNotice('El navegador no permitió guardar la marca local.',false)}}
-function show(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));window.scrollTo(0,0)}
+function show(id){
+ if(id!=='admin'&&adminToken){adminToken='';const input=document.getElementById('adminTokenInput');if(input)input.value='';const queue=document.getElementById('adminQueue');if(queue)queue.style.display='none';const login=document.getElementById('adminLoginPanel');if(login)login.style.display='block';const skillsRoot=document.getElementById('pendingSkills');if(skillsRoot)skillsRoot.innerHTML='';const pluginsRoot=document.getElementById('pendingPlugins');if(pluginsRoot)pluginsRoot.innerHTML=''}
+ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));window.scrollTo(0,0)
+}
 document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.open==='skills'){show('skills');loadCatalog()}else{show('plugins');loadPluginCatalog()}}));
 document.querySelectorAll('[data-home]').forEach(b=>b.addEventListener('click',()=>show('home')));
 document.querySelector('[data-back-skills]').addEventListener('click',()=>{renderSkills();show('skills')});
