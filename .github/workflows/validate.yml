@@ -28,17 +28,20 @@ jobs:
             throw new Error('Expected exactly one inline script.');
           }
           fs.writeFileSync('/tmp/katia-extensions.js', html.slice(start + 8, end));
-          const requiredIds = ['home', 'skills', 'plugins', 'skillImport', 'githubImportForm', 'importReport', 'openGithubImport', 'githubRepo', 'analyzeGithub', 'pluginImport', 'pluginGithubImportForm', 'pluginGithubRepo', 'analyzePluginGithub', 'pluginImportReport'];
+          const requiredIds = ['home', 'skills', 'plugins', 'skillImport', 'githubImportForm', 'importReport', 'openGithubImport', 'githubRepo', 'analyzeGithub', 'pluginImport', 'pluginGithubImportForm', 'pluginGithubRepo', 'analyzePluginGithub', 'pluginImportReport', 'admin', 'adminTokenInput', 'adminConnect', 'adminQueue', 'pendingSkills', 'pendingPlugins', 'openAdmin'];
           for (const id of requiredIds) {
             if (!html.includes(`id="${id}"`)) throw new Error(`Missing required element: ${id}`);
           }
-          for (const route of ['/api/skills/catalog', '/api/skills/submit', '/api/plugins/catalog', '/api/plugins/submit']) {
+          for (const route of ['/api/skills/catalog', '/api/skills/submit', '/api/plugins/catalog', '/api/plugins/submit', '/api/admin/submissions', '/api/admin/plugin-submissions']) {
             if (!html.includes(route)) throw new Error(`Frontend is missing API route: ${route}`);
           }
           if (!html.includes('https://katia-extensions-skills-api.gio09062009.workers.dev')) {
             throw new Error('Frontend is not configured for the independent Skills API.');
           }
           if (html.includes('eval(') || html.includes('new Function(')) throw new Error('Executable dynamic code is not allowed in the frontend.');
+          if (html.includes("localStorage.setItem('adminToken'") || html.includes('localStorage.setItem("adminToken"')) {
+            throw new Error('Admin token must never be persisted in browser storage.');
+          }
           console.log('HTML structure and API connection checks passed.');
           NODE
           node --check /tmp/katia-extensions.js
