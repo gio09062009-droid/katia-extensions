@@ -406,3 +406,26 @@ test("rejects archived public repositories", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("rejects unknown Skill fields and hidden data in nested objects", () => {
+  const unknown = validManifest();
+  unknown.private_token = "must-not-be-stored";
+  assert.throws(() => _test.validateManifest(unknown));
+  const hidden = validManifest();
+  hidden.entrypoint.api_key = "must-not-be-stored";
+  assert.throws(() => _test.validateManifest(hidden));
+});
+
+test("accepts the real demo Skill publisher and license fields", () => {
+  const manifest = validManifest();
+  manifest.publisher = { name: "Gio Digital", repository: "gio09062009-droid/katia-skill-demo" };
+  manifest.license = "MIT";
+  assert.equal(_test.validateManifest(manifest).publisher.name, "Gio Digital");
+});
+
+test("rejects hidden data inside Plugin entrypoints", () => {
+  const manifest = validPluginManifest();
+  manifest.entrypoint.secret = "must-not-be-stored";
+  assert.throws(() => _test.validatePluginManifest(manifest));
+});
