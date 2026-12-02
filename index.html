@@ -18,6 +18,13 @@ h1{font-size:clamp(27px,6vw,38px);letter-spacing:-.8px;margin:14px 0 8px}.muted{
 .back{background:none;border:0;color:#d5baff;padding:8px 0;cursor:pointer;font:inherit}.detail{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:20px;margin-top:14px}.detail h2{margin:0 0 8px}.detail li{color:#d1c4e0;margin:8px 0;line-height:1.45}.notice{display:none;margin:14px 0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#1b1230;color:var(--muted);line-height:1.5}.notice.show{display:block}.notice.good{border-color:#397b63;color:#b8f2d7}
 footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 @media(max-width:560px){main{padding:14px 15px 36px}.choices,.cards{grid-template-columns:1fr}.choice{min-height:145px}.card p{min-height:0}.top{padding-bottom:12px}}
+
+.import-panel{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:17px;margin:16px 0}
+.import-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.import-grid .wide{grid-column:1/-1}
+.report{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:15px;background:#160e26;overflow-wrap:anywhere}
+.report h3{margin:0 0 10px}.report ul{padding-left:20px}.report li{margin:7px 0;color:#d1c4e0;line-height:1.45}
+.check{color:#9ce7c2}.warn{color:#ffd28b}.fail{color:#ff9eaa}.report pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace;color:#d9c9ef;max-height:180px;overflow:auto}
+@media(max-width:560px){.import-grid{grid-template-columns:1fr}.import-grid .wide{grid-column:auto}}
 </style>
 </head>
 <body>
@@ -38,8 +45,27 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
  <div class="eyebrow">Catálogo</div><h1>Skills</h1><p class="muted">Capacidades basadas en instrucciones. Revisá cada Skill antes de instalarla.</p>
  <div class="toolbar"><input id="search" class="field search" type="search" placeholder="Buscar una Skill..." aria-label="Buscar una Skill"><button class="btn" id="installedOnly">Instaladas</button></div>
  <div class="filters" id="filters"><button class="filter active" data-filter="Todas">Todas</button><button class="filter" data-filter="Productividad">Productividad</button><button class="filter" data-filter="Desarrollo">Desarrollo</button><button class="filter" data-filter="Creatividad">Creatividad</button></div>
- <div id="skillCards" class="cards"></div>
+ <div class="toolbar"><button class="btn primary" id="openGithubImport">＋ Importar desde GitHub</button></div><div id="skillCards" class="cards"></div>
  <div id="skillNotice" class="notice" role="status" aria-live="polite"></div>
+</section>
+
+
+<section id="skillImport" class="view">
+ <button class="back" data-back-skills>← Volver a Skills</button>
+ <div class="eyebrow">Importación desde GitHub</div><h1>Analizar una Skill</h1>
+ <p class="muted">Revisamos el manifiesto y el archivo de instrucciones de un repositorio público. Esta etapa solo analiza: no instala, no ejecuta código y no conecta nada con Katia AI.</p>
+ <div class="import-panel">
+  <form id="githubImportForm">
+   <div class="import-grid">
+    <label class="wide">Repositorio público (owner/repo)<input id="githubRepo" class="field" required maxlength="120" placeholder="gio09062009-droid/katia-skill-demo" autocomplete="off" spellcheck="false"></label>
+    <label class="wide">Rama<input id="githubBranch" class="field" maxlength="100" value="main" placeholder="main" autocomplete="off" spellcheck="false"></label>
+   </div>
+   <div class="toolbar"><button class="btn primary" id="analyzeGithub" type="submit">Analizar repositorio</button><button class="btn" id="testDemo" type="button">Probar Skill demo</button></div>
+  </form>
+  <p class="meta">Solo repositorios públicos. Tamaño máximo: manifiesto 64 KB e instrucciones 256 KB. No se admiten rutas externas ni archivos ejecutables como punto de entrada.</p>
+ </div>
+ <div id="importStatus" class="notice" role="status" aria-live="polite"></div>
+ <div id="importReport" aria-live="polite"></div>
 </section>
 
 <section id="plugins" class="view">
@@ -94,6 +120,71 @@ function openDetail(id){
  currentSkill=skills.find(s=>s.id===id);if(!currentSkill)return;const s=currentSkill,root=document.getElementById('detailContent');root.innerHTML='';
  const box=document.createElement('div');box.className='detail';const title=document.createElement('h2');title.textContent=s.name;const desc=document.createElement('p');desc.className='muted';desc.textContent=s.description;const meta=document.createElement('p');meta.className='meta';meta.textContent='Categoría: '+s.category+' · Versión: '+s.version;const source=document.createElement('p');source.className='meta';source.textContent='Repositorio: '+s.source;const risk=document.createElement('p');risk.className='meta';risk.textContent=s.risk;const listTitle=document.createElement('h3');listTitle.textContent='Qué ofrece';const ul=document.createElement('ul');s.features.forEach(f=>{const li=document.createElement('li');li.textContent=f;ul.append(li)});const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installed.includes(s.id)?'Desinstalar':'Instalar en esta demostración';btn.addEventListener('click',()=>{toggleInstall(s.id);openDetail(s.id)});box.append(title,desc,meta,source,risk,listTitle,ul,btn);root.append(box);show('skillDetail');
 }
+
+const importForm=document.getElementById('githubImportForm');
+document.getElementById('openGithubImport').addEventListener('click',()=>show('skillImport'));
+document.getElementById('testDemo').addEventListener('click',()=>{document.getElementById('githubRepo').value='gio09062009-droid/katia-skill-demo';document.getElementById('githubBranch').value='main';importForm.requestSubmit()});
+function importMessage(msg,good=false){const el=document.getElementById('importStatus');el.textContent=msg;el.className='notice show'+(good?' good':'')}
+function decodeGitHubFile(encoded){const binary=atob(encoded.replace(/\s/g,''));const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+async function githubContent(owner,repo,branch,path,maxBytes){
+ const segments=path.split('/');
+ if(segments.some(x=>!x||x==='.'||x==='..'||x.includes('\\')))throw new Error('La ruta del archivo no es válida.');
+ const url='https://api.github.com/repos/'+encodeURIComponent(owner)+'/'+encodeURIComponent(repo)+'/contents/'+segments.map(encodeURIComponent).join('/')+'?ref='+encodeURIComponent(branch);
+ const response=await fetch(url,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}});
+ if(!response.ok){if(response.status===404)throw new Error('No se encontró '+path+'. Verificá el repositorio, la rama y el nombre del archivo.');if(response.status===403||response.status===429)throw new Error('GitHub limitó temporalmente las consultas. Probá más tarde.');throw new Error('GitHub respondió con error HTTP '+response.status+'.')}
+ const data=await response.json();
+ if(data.type!=='file'||typeof data.content!=='string')throw new Error(path+' no es un archivo normal disponible mediante la API.');
+ const content=decodeGitHubFile(data.content);
+ if(new TextEncoder().encode(content).length>maxBytes)throw new Error(path+' supera el límite permitido.');
+ return content;
+}
+function safeText(tag,value){const el=document.createElement(tag);el.textContent=value;return el}
+function renderImportReport(manifest,instructions,owner,repo,branch){
+ const root=document.getElementById('importReport');root.innerHTML='';
+ const box=document.createElement('div');box.className='report';
+ box.append(safeText('h3','Informe preliminar: '+manifest.name));
+ const list=document.createElement('ul');
+ const checks=[
+  ['check','Manifiesto JSON válido.'],
+  ['check','Identificador y versión presentes.'],
+  ['check','Punto de entrada declarativo: '+manifest.entrypoint.path],
+  ['check','Archivo de instrucciones encontrado ('+new TextEncoder().encode(instructions).length+' bytes).'],
+  [manifest.permissions.length?'warn':'check',manifest.permissions.length?'Declara permisos que requieren revisión: '+manifest.permissions.join(', '):'No declara permisos especiales.'],
+  ['warn','La revisión desde el navegador es preliminar; no equivale a una auditoría de seguridad.']
+ ];
+ checks.forEach(([kind,msg])=>{const li=safeText('li',msg);li.className=kind;list.append(li)});
+ const metadata=safeText('p','ID: '+manifest.id+' · Versión: '+manifest.version+' · Categorías: '+(manifest.categories||[]).join(', '));metadata.className='meta';
+ const source=safeText('p','Origen: '+owner+'/'+repo+' · Rama: '+branch);source.className='meta';
+ const caps=safeText('p','Capacidades declaradas: '+((manifest.capabilities||[]).join(', ')||'Ninguna'));caps.className='meta';
+ const preview=safeText('pre',instructions.slice(0,1800)+(instructions.length>1800?'\n… (vista previa limitada)':''));preview.setAttribute('aria-label','Vista previa de instrucciones');
+ box.append(metadata,source,caps,list,safeText('h3','Vista previa de instrucciones'),preview);
+ const warning=safeText('p','Resultado: análisis completado. Esta Skill todavía NO está instalada ni aprobada para publicación. No se ejecutó ningún archivo.');warning.className='warn';box.append(warning);root.append(box);
+}
+importForm.addEventListener('submit',async event=>{
+ event.preventDefault();const repoValue=document.getElementById('githubRepo').value.trim(),branch=document.getElementById('githubBranch').value.trim()||'main';
+ const match=/^([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})$/.exec(repoValue);
+ if(!match||match[1].startsWith('.')||match[2].startsWith('.')){importMessage('Escribí el repositorio con el formato owner/repo.');return}
+ if(!/^[A-Za-z0-9._/-]{1,100}$/.test(branch)||branch.includes('..')||branch.startsWith('/')||branch.endsWith('/')){importMessage('El nombre de la rama no es válido.');return}
+ const owner=match[1],repo=match[2],button=document.getElementById('analyzeGithub'),report=document.getElementById('importReport');
+ button.disabled=true;button.textContent='Analizando…';report.innerHTML='';importMessage('Consultando los archivos públicos de GitHub…');
+ try{
+  const raw=await githubContent(owner,repo,branch,'katia.skill.json',65536);
+  let manifest;try{manifest=JSON.parse(raw)}catch{throw new Error('katia.skill.json no contiene JSON válido.')}
+  if(!manifest||typeof manifest!=='object'||Array.isArray(manifest))throw new Error('El manifiesto debe ser un objeto JSON.');
+  if(manifest.manifest_version!=='1.0')throw new Error('Versión de manifiesto no compatible. Se requiere 1.0.');
+  if(typeof manifest.id!=='string'||!/^[a-z0-9][a-z0-9-]{2,79}$/.test(manifest.id))throw new Error('El ID falta o no cumple el formato permitido.');
+  if(typeof manifest.name!=='string'||!manifest.name.trim()||manifest.name.length>100)throw new Error('El nombre falta o es demasiado largo.');
+  if(typeof manifest.version!=='string'||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version))throw new Error('La versión debe seguir el formato semver básico, por ejemplo 1.0.0.');
+  if(!manifest.entrypoint||manifest.entrypoint.type!=='declarative'||typeof manifest.entrypoint.path!=='string')throw new Error('Solo se aceptan puntos de entrada de tipo declarative.');
+  if(!Array.isArray(manifest.permissions)||manifest.permissions.some(x=>typeof x!=='string'))throw new Error('El campo permissions debe ser una lista de texto.');
+  if(manifest.entrypoint.path.length>180||manifest.entrypoint.path.startsWith('/')||manifest.entrypoint.path.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')))throw new Error('La ruta del punto de entrada no está permitida.');
+  const instructions=await githubContent(owner,repo,branch,manifest.entrypoint.path,262144);
+  if(!instructions.trim())throw new Error('El archivo de instrucciones está vacío.');
+  renderImportReport(manifest,instructions,owner,repo,branch);importMessage('Análisis preliminar completado. Revisá el informe antes de continuar.',true);
+ }catch(error){importMessage('No se pudo analizar: '+(error&&error.message?error.message:'error desconocido'));report.innerHTML=''}
+ finally{button.disabled=false;button.textContent='Analizar repositorio'}
+});
+
 document.getElementById('search').addEventListener('input',renderSkills);
 document.querySelectorAll('[data-filter]').forEach(b=>b.addEventListener('click',()=>{category=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderSkills()}));
 document.getElementById('installedOnly').addEventListener('click',e=>{onlyInstalled=!onlyInstalled;e.currentTarget.classList.toggle('primary',onlyInstalled);e.currentTarget.textContent=onlyInstalled?'Ver todas':'Instaladas';renderSkills()});
