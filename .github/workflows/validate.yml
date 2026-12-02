@@ -22,7 +22,7 @@ jobs:
           node <<'NODE'
           const fs = require('node:fs');
           const html = fs.readFileSync('index.html', 'utf8');
-          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
+          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/gi)];
           if (scripts.length !== 1) {
             throw new Error(`Expected one inline script, found ${scripts.length}`);
           }
@@ -34,3 +34,8 @@ jobs:
           console.log('HTML structure checks passed.');
           NODE
           node --check /tmp/katia-extensions.js
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/src/index.js
+      - name: Run Skills API unit tests
+        working-directory: worker
+        run: npm test
