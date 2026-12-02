@@ -429,3 +429,20 @@ test("rejects hidden data inside Plugin entrypoints", () => {
   manifest.entrypoint.secret = "must-not-be-stored";
   assert.throws(() => _test.validatePluginManifest(manifest));
 });
+
+
+test("canonicalizes Plugin action payloads deterministically", () => {
+  const left = { pluginId: "katia-demo-calendar", version: "1.0.0", grantedPermissions: ["calendar.read"] };
+  const right = { grantedPermissions: ["calendar.read"], version: "1.0.0", pluginId: "katia-demo-calendar" };
+  assert.deepEqual(_test.pluginCanonicalize(left), _test.pluginCanonicalize(right));
+});
+
+test("binds device authorization hashes to the exact action and payload", async () => {
+  const payload = { pluginId: "katia-demo-calendar", approved: true, grantedPermissions: ["calendar.read"] };
+  const first = await _test.pluginContextHash("/api/plugins/install", payload);
+  const same = await _test.pluginContextHash("/api/plugins/install", { grantedPermissions: ["calendar.read"], approved: true, pluginId: "katia-demo-calendar" });
+  const changed = await _test.pluginContextHash("/api/plugins/status", payload);
+  assert.equal(first, same);
+  assert.notEqual(first, changed);
+  assert.match(first, /^[a-f0-9]{64}$/);
+});
