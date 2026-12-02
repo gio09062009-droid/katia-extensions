@@ -71,7 +71,7 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 
 <section id="plugins" class="view">
  <button class="back" data-home>← Volver al centro</button><div class="eyebrow">Catálogo independiente</div><h1>Plugins</h1>
- <p class="muted">Integraciones declarativas. Solo se muestran Plugins aprobados; la instalación se guarda por dispositivo, pero esta versión no ejecuta acciones externas ni guarda credenciales.</p>
+ <p class="muted">Integraciones aprobadas con permisos claros. El primer conector oficial es Google Calendar, limitado a consultar eventos y sin modificar tu agenda.</p>
  <div class="toolbar"><input id="pluginSearch" class="field search" type="search" placeholder="Buscar un Plugin..." aria-label="Buscar un Plugin"><button class="btn primary" id="openPluginImport">＋ Importar Plugin desde GitHub</button></div>
  <div id="pluginCards" class="cards"></div>
  <div id="pluginNotice" class="notice" role="status" aria-live="polite"></div>
@@ -289,17 +289,55 @@ async function uninstallPlugin(id){
  catch(error){pluginNotice('No se pudo desinstalar: '+(error.message||error),false)}
 }
 function openPluginDetail(id){
- const p=plugins.find(x=>x.id===id);if(!p)return;const root=document.getElementById('pluginDetailContent');root.innerHTML='';
+ const p=plugins.find(x=>x.id===id);if(!p)return;
+ const record=installedPluginRecords.find(x=>x.pluginId===p.id),isInstalled=!!record,isEnabled=record?.status==='enabled';
+ const root=document.getElementById('pluginDetailContent');root.innerHTML='';
  const box=document.createElement('div');box.className='detail';
  const title=safeText('h2',p.name),desc=safeText('p',p.description);desc.className='muted';
  const provider=safeText('p','Proveedor: '+p.provider.name+' · Versión: '+p.version);provider.className='meta';
- const auth=safeText('p','Autenticación declarada: '+p.auth.type+' · Permisos: '+(p.permissions.join(', ')||'Ninguno'));auth.className='meta';
- const actionsTitle=safeText('h3','Acciones declaradas (no ejecutables en esta versión)');
+ const auth=safeText('p','Autenticación: '+p.auth.type+' · Permisos: '+(p.permissions.join(', ')||'Ninguno'));auth.className='meta';
+ const actionsTitle=safeText('h3',p.id==='google-calendar-reader'?'Acción disponible':'Acciones declaradas');
  const ul=document.createElement('ul');
- p.actions.forEach(a=>{const li=safeText('li',a.name+' — '+a.method+' '+a.path+' · '+a.risk+' · '+a.description);ul.append(li)});
- const note=safeText('p','La instalación se guarda de forma segura en este dispositivo y comienza desactivada. Esta versión no ejecuta código ni llamadas externas del proveedor.');note.className='warn';
- const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installedPlugins.includes(p.id)?'Desinstalar':'Instalar desactivado';btn.addEventListener('click',async()=>{if(installedPlugins.includes(p.id))await uninstallPlugin(p.id);else await togglePluginInstall(p.id);openPluginDetail(p.id)});
- box.append(title,desc,provider,auth,actionsTitle,ul,note,btn);root.append(box);show('pluginDetail');
+ p.actions.forEach(a=>{const li=safeText('li',a.name+' — '+a.method+' · '+a.risk+' · '+a.description);ul.append(li)});
+ const note=safeText('p',p.id==='google-calendar-reader'?'Solo consulta eventos próximos. No puede crear, editar ni eliminar eventos. Tu autorización se guarda cifrada en el servidor.':'El Plugin se instala desactivado y solo puede utilizar los permisos que aceptes.');note.className='warn';
+ const install=document.createElement('button');install.className='btn primary';install.textContent=isInstalled?'Desinstalar':'Instalar desactivado';
+ install.addEventListener('click',async()=>{if(isInstalled)await uninstallPlugin(p.id);else await togglePluginInstall(p.id);openPluginDetail(p.id)});
+ box.append(title,desc,provider,auth,actionsTitle,ul,note,install);
+ if(isInstalled){
+  const toggle=document.createElement('button');toggle.className='btn';toggle.textContent=isEnabled?'Desactivar':'Activar';
+  toggle.addEventListener('click',async()=>{await setPluginStatus(p.id,isEnabled?'disabled':'enabled');openPluginDetail(p.id)});
+  box.append(toggle);
+ }
+ if(p.id==='google-calendar-reader'&&isEnabled){
+  const connect=document.createElement('button');connect.className='btn';connect.textContent='Conectar Google Calendar';
+  connect.addEventListener('click',async()=>{
+   connect.disabled=true;connect.textContent='Preparando conexión…';
+   try{const result=await pluginRequest('/api/plugins/google-calendar/connect',{});window.location.assign(result.authorizationUrl)}
+   catch(error){pluginNotice('No se pudo iniciar la conexión: '+(error.message||error),false);connect.disabled=false;connect.textContent='Conectar Google Calendar'}
+  });
+  const read=document.createElement('button');read.className='btn primary';read.textContent='Consultar próximos eventos';
+  const events=document.createElement('div');events.className='report';events.setAttribute('aria-live','polite');events.hidden=true;
+  read.addEventListener('click',async()=>{
+   read.disabled=true;read.textContent='Consultando…';events.hidden=false;events.textContent='Consultando tu calendario…';
+   try{
+    const result=await pluginRequest('/api/plugins/execute',{pluginId:p.id,actionId:'list-events',input:{maxResults:10}});
+    events.innerHTML='';events.append(safeText('h3','Próximos eventos'));
+    if(!result.result.items.length){events.append(safeText('p','No hay eventos próximos en el calendario principal.'));return}
+    const list=document.createElement('ul');
+    result.result.items.forEach(item=>{
+     const when=item.start||'Fecha no disponible';
+     const detail=[when,item.location].filter(Boolean).join(' · ');
+     const li=safeText('li',item.summary+' — '+detail);list.append(li);
+    });
+    events.append(list);
+   }catch(error){events.textContent='No se pudo consultar: '+(error.message||error)}
+   finally{read.disabled=false;read.textContent='Consultar próximos eventos'}
+  });
+  box.append(connect,read,events);
+ } else if(p.id==='google-calendar-reader'&&isInstalled){
+  box.append(safeText('p','Activá el Plugin para conectar tu cuenta y consultar eventos.'));
+ }
+ root.append(box);show('pluginDetail');
 }
 
 
