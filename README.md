@@ -16,6 +16,8 @@ GitHub Pages está publicado desde `main` / raíz. La interfaz se abrió en nave
 - [x] GitHub Pages publicado.
 - [x] API de Skills desplegada.
 - [x] Motor de Plugins declarativo independiente dentro de la API (rutas, validación, tabla y límite de envíos propios).
+- [x] Primera fase del motor de acciones: identidad ECDSA, estado de instalación/aprobación, permisos y confirmación explícita de escrituras.
+- [ ] Adaptadores oficiales de proveedores y conexiones reales (pendiente elegir proveedor y configurar autenticación).
 - [x] D1 independiente y migraciones aplicadas.
 - [x] Importación desde GitHub y envío a revisión para Skills.
 - [x] Importación desde GitHub y envío a revisión para Plugins.
@@ -47,7 +49,7 @@ Formato: `katia.skill.json` con punto de entrada declarativo `.md` o `.txt`.
 
 Formato: `katia.plugin.json`. Cada Plugin declara proveedor, tipo de autenticación (`none`, `oauth2` o `api_key`), permisos, capacidades, acciones HTTP relativas y riesgo (`read`/`write`), más instrucciones declarativas.
 
-**Seguridad del motor actual:** no admite código ejecutable, dominios en las rutas de acciones ni credenciales dentro del manifiesto. No realiza llamadas a los servicios declarados ni ejecuta acciones. Las declaraciones son metadatos sujetos a revisión humana.
+**Seguridad del motor actual:** no admite código ejecutable, dominios en las rutas de acciones ni credenciales dentro del manifiesto. La ruta `/api/plugins/execute` valida solicitudes y permisos, pero todavía no hay adaptadores oficiales habilitados: responde `501 ADAPTER_NOT_CONFIGURED` y no llama a servicios externos. Las declaraciones siguen sujetas a revisión humana.
 
 Ejemplo de formato: [examples/plugin](examples/plugin/README.md).
 
@@ -81,7 +83,7 @@ El secreto inicial se generó automáticamente y Cloudflare no permite leerlo. A
 
 - Las marcas de instalar/desinstalar son **simulaciones locales**. No descargan, instalan, ejecutan ni conectan una extensión a Katia AI.
 - El panel visual privado de moderación está implementado, pero requiere configurar el secreto administrativo propio para iniciar sesión.
-- No hay almacenamiento de credenciales de terceros ni ejecución de acciones de Plugins.
+- No hay almacenamiento de credenciales de terceros ni conectores de proveedores habilitados. El motor de ejecución está preparado y bloquea acciones sin adaptador oficial.
 - No hay cuentas, sincronización entre dispositivos ni sincronización visitante/registrado.
 - Todos los Plugins serán gratuitos, según la decisión del proyecto.
 - No se han modificado `katia-braine`, `katia-skills`, la D1 antigua ni el sitio de producción de Katia AI.
