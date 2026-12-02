@@ -225,7 +225,117 @@ async function adminReview(request, env, id) {
   return json({ ok: true, id, status: body.decision });
 }
 
-export const _test = { parseRepository, validateBranch, validateManifest, safeEqual, readGitHubFile };
+
+
+const PLUGIN_KEYS = new Set(["manifest_version","id","name","version","description","provider","auth","permissions","categories","capabilities","actions","entrypoint"]);
+function validatePluginManifest(m) {
+  if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error("El manifiesto del Plugin debe ser un objeto JSON.");
+  for (const k of Object.keys(m)) if (!PLUGIN_KEYS.has(k)) throw new Error("Campo no permitido en el manifiesto del Plugin: " + k);
+  if (m.manifest_version !== "1.0") throw new Error("Versión de manifiesto de Plugin no compatible.");
+  if (typeof m.id !== "string" || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(m.id)) throw new Error("ID de Plugin inválido.");
+  if (typeof m.name !== "string" || !m.name.trim() || m.name.length > 100) throw new Error("Nombre de Plugin inválido.");
+  if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
+  if (typeof m.description !== "string" || !m.description.trim() || m.description.length > 500) throw new Error("Descripción de Plugin inválida.");
+  if (!m.provider || typeof m.provider !== "object" || Array.isArray(m.provider)) throw new Error("Falta el proveedor del Plugin.");
+  for (const k of Object.keys(m.provider)) if (!["name","website"].includes(k)) throw new Error("Campo de proveedor no permitido.");
+  if (typeof m.provider.name !== "string" || !m.provider.name.trim() || m.provider.name.length > 100) throw new Error("Nombre de proveedor inválido.");
+  if (m.provider.website !== undefined) {
+    let u;
+    try { u = new URL(m.provider.website); } catch { throw new Error("El sitio del proveedor debe ser una URL HTTPS válida."); }
+    if (u.protocol !== "https:" || !u.hostname || u.hostname === "localhost" || u.hostname.endsWith(".local")) throw new Error("El sitio del proveedor debe usar HTTPS y un dominio público.");
+  }
+  if (!m.auth || typeof m.auth !== "object" || Array.isArray(m.auth)) throw new Error("Falta declarar la autenticación.");
+  for (const k of Object.keys(m.auth)) if (k !== "type") throw new Error("No se permiten credenciales dentro del manifiesto.");
+  if (!["none","oauth2","api_key"].includes(m.auth.type)) throw new Error("Tipo de autenticación no permitido.");
+  for (const field of ["permissions","categories","capabilities"]) {
+    if (m[field] !== undefined && (!Array.isArray(m[field]) || m[field].length > 40 || m[field].some(x => typeof x !== "string" || x.length > 80))) throw new Error("El campo " + field + " debe ser una lista válida.");
+    if (m[field] === undefined) m[field] = [];
+  }
+  if (!Array.isArray(m.actions) || m.actions.length < 1 || m.actions.length > 30) throw new Error("El Plugin debe declarar entre 1 y 30 acciones.");
+  const ids = new Set();
+  for (const a of m.actions) {
+    if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("Cada acción debe ser un objeto.");
+    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk"].includes(k)) throw new Error("Campo de acción no permitido.");
+    if (typeof a.id !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}$/.test(a.id) || ids.has(a.id)) throw new Error("ID de acción inválido o repetido.");
+    ids.add(a.id);
+    if (typeof a.name !== "string" || !a.name.trim() || a.name.length > 80) throw new Error("Nombre de acción inválido.");
+    if (typeof a.description !== "string" || !a.description.trim() || a.description.length > 300) throw new Error("Descripción de acción inválida.");
+    if (!["GET","POST","PUT","PATCH","DELETE"].includes(a.method)) throw new Error("Método HTTP de acción no permitido.");
+    if (typeof a.path !== "string" || a.path.length > 160 || !a.path.startsWith("/") || a.path.startsWith("//") || !/^\/[A-Za-z0-9._~/-]*$/.test(a.path) || a.path.split("/").some(p => p === "." || p === "..")) throw new Error("La ruta de acción debe ser relativa y segura.");
+    if (!["read","write"].includes(a.risk) || (a.method === "GET" && a.risk !== "read") || (a.method !== "GET" && a.risk !== "write")) throw new Error("El nivel de riesgo no coincide con el método HTTP.");
+  }
+  if (!m.entrypoint || m.entrypoint.type !== "declarative" || typeof m.entrypoint.path !== "string") throw new Error("El Plugin debe tener instrucciones declarativas.");
+  const p = m.entrypoint.path;
+  if (p.length > 180 || p.startsWith("/") || p.split("/").some(x => !x || x === "." || x === ".." || x.includes("\\")) || !/\.(md|txt)$/i.test(p)) throw new Error("Las instrucciones deben ser un archivo interno .md o .txt.");
+  return m;
+}
+async function loadPluginSnapshot(repository, branchInput) {
+  const { owner, repo } = parseRepository(repository);
+  const branch = validateBranch(branchInput);
+  const meta = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo));
+  if (meta.private || meta.archived || meta.disabled) throw new Error("El repositorio debe ser público, activo y no archivado.");
+  const selected = branch || meta.default_branch;
+  if (!selected) throw new Error("No se pudo determinar la rama del repositorio.");
+  const refPath = selected.split("/").map(encodeURIComponent).join("/");
+  const ref = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + refPath);
+  const sha = ref.object && ref.object.sha;
+  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) throw new Error("GitHub no devolvió un commit válido.");
+  const raw = await readGitHubFile(owner, repo, sha, "katia.plugin.json", MAX_MANIFEST_BYTES);
+  let manifest;
+  try { manifest = JSON.parse(raw); } catch { throw new Error("katia.plugin.json no contiene JSON válido."); }
+  manifest = validatePluginManifest(manifest);
+  const instructions = await readGitHubFile(owner, repo, sha, manifest.entrypoint.path, MAX_INSTRUCTIONS_BYTES);
+  if (!instructions.trim()) throw new Error("Las instrucciones del Plugin están vacías.");
+  return { owner, repo, repository: owner + "/" + repo, branch: selected, commitSha: sha, manifest, instructions };
+}
+async function submitPlugin(request, env) {
+  if (!env.DB || !env.PLUGIN_SUBMISSION_LIMITER) return json({ ok: false, error: "Falta configurar D1 o el limitador de Plugins." }, 503);
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = await env.PLUGIN_SUBMISSION_LIMITER.limit({ key: ip });
+  if (!limit.success) return json({ ok: false, error: "Demasiados envíos de Plugins. Intentá más tarde." }, 429);
+  let body;
+  try { body = await readJsonLimited(request, 4096); }
+  catch (e) { return json({ ok: false, error: e.message === "La solicitud es demasiado grande." ? e.message : "JSON inválido." }, e.message === "La solicitud es demasiado grande." ? 413 : 400); }
+  if (!body || typeof body.repository !== "string") return json({ ok: false, error: "Falta repository." }, 400);
+  try {
+    const s = await loadPluginSnapshot(body.repository, body.branch || "");
+    const id = crypto.randomUUID();
+    const result = await env.DB.prepare("INSERT INTO plugin_submissions (id, plugin_id, plugin_name, plugin_version, repository, branch, commit_sha, manifest_json, instructions_text, status, submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', datetime('now'))")
+      .bind(id, s.manifest.id, s.manifest.name, s.manifest.version, s.repository, s.branch, s.commitSha, JSON.stringify(s.manifest), s.instructions).run();
+    if (!result.success) throw new Error("No se pudo registrar el Plugin.");
+    return json({ ok: true, submission: { id, plugin_id: s.manifest.id, name: s.manifest.name, version: s.manifest.version, repository: s.repository, commit_sha: s.commitSha, status: "pending_review" } }, 201);
+  } catch (e) {
+    const msg = String(e && e.message || "Error desconocido");
+    if (msg.includes("UNIQUE constraint failed")) return json({ ok: false, error: "Esta versión del Plugin ya fue enviada desde ese commit." }, 409);
+    return json({ ok: false, error: msg }, 422);
+  }
+}
+async function publicPluginCatalog(env) {
+  if (!env.DB) return json({ ok: false, error: "La base de datos no está configurada." }, 503);
+  const result = await env.DB.prepare("SELECT plugin_id, plugin_name, plugin_version, repository, commit_sha, manifest_json, reviewed_at AS approved_at FROM plugin_submissions WHERE status = 'approved' ORDER BY reviewed_at DESC LIMIT 100").all();
+  return json({ ok: true, count: result.results.length, plugins: result.results.map(r => ({ id:r.plugin_id, name:r.plugin_name, version:r.plugin_version, repository:r.repository, commit_sha:r.commit_sha, manifest:JSON.parse(r.manifest_json), approved_at:r.approved_at })) }, 200, { "cache-control": "public, max-age=60" });
+}
+async function adminPluginList(request, env) {
+  if (!isAdmin(request, env)) return json({ ok:false, error:"No autorizado." }, 401);
+  if (!env.DB) return json({ ok:false, error:"La base de datos no está configurada." }, 503);
+  const status = new URL(request.url).searchParams.get("status") || "pending_review";
+  if (!["pending_review","approved","rejected"].includes(status)) return json({ ok:false, error:"Estado no válido." }, 400);
+  const rows = await env.DB.prepare("SELECT id, plugin_id, plugin_name, plugin_version, repository, branch, commit_sha, manifest_json, instructions_text, status, submitted_at, reviewed_at, reviewer_note FROM plugin_submissions WHERE status = ? ORDER BY submitted_at ASC LIMIT 50").bind(status).all();
+  return json({ ok:true, submissions:rows.results });
+}
+async function adminPluginReview(request, env, id) {
+  if (!isAdmin(request, env)) return json({ ok:false, error:"No autorizado." }, 401);
+  if (!env.DB) return json({ ok:false, error:"La base de datos no está configurada." }, 503);
+  let body;
+  try { body = await readJsonLimited(request, 2048); } catch { return json({ ok:false, error:"JSON inválido." }, 400); }
+  if (!body || !["approved","rejected"].includes(body.decision)) return json({ ok:false, error:"La decisión debe ser approved o rejected." }, 400);
+  const note = typeof body.note === "string" ? body.note.slice(0,1000) : "";
+  const result = await env.DB.prepare("UPDATE plugin_submissions SET status = ?, reviewer_note = ?, reviewed_at = datetime('now') WHERE id = ? AND status = 'pending_review'").bind(body.decision,note,id).run();
+  if (!result.meta || result.meta.changes !== 1) return json({ ok:false, error:"Envío inexistente o ya revisado." }, 404);
+  return json({ ok:true, id, status:body.decision });
+}
+
+export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, loadPluginSnapshot };
 
 export default {
   async fetch(request, env) {
@@ -239,13 +349,20 @@ export default {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
       response = await publicCatalog(env);
+    } else if (url.pathname === "/api/plugins/submit" && request.method === "POST") {
+      response = await submitPlugin(request, env);
+    } else if (url.pathname === "/api/plugins/catalog" && request.method === "GET") {
+      response = await publicPluginCatalog(env);
     } else if (url.pathname === "/api/admin/submissions" && request.method === "GET") {
       response = await adminList(request, env);
+    } else if (url.pathname === "/api/admin/plugin-submissions" && request.method === "GET") {
+      response = await adminPluginList(request, env);
     } else {
-      const match = /^\/api\/admin\/submissions\/([0-9a-f-]{36})$/.exec(url.pathname);
-      response = match && request.method === "PATCH"
-        ? await adminReview(request, env, match[1])
-        : json({ ok: false, error: "Ruta no encontrada." }, 404);
+      const pluginMatch = /^\/api\/admin\/plugin-submissions\/([0-9a-f-]{36})$/.exec(url.pathname);
+      const skillMatch = /^\/api\/admin\/submissions\/([0-9a-f-]{36})$/.exec(url.pathname);
+      if (pluginMatch && request.method === "PATCH") response = await adminPluginReview(request, env, pluginMatch[1]);
+      else if (skillMatch && request.method === "PATCH") response = await adminReview(request, env, skillMatch[1]);
+      else response = json({ ok: false, error: "Ruta no encontrada." }, 404);
     }
     return withCors(response, cors);
   }
