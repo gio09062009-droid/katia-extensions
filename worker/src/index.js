@@ -571,7 +571,7 @@ export default {
     const url = new URL(request.url);
     let response;
     if (url.pathname === "/health" && request.method === "GET") {
-      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.2" });
+      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.4.0" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
