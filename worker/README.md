@@ -68,7 +68,28 @@ Las rutas de acciones no aceptan dominios externos, query strings, fragmentos ni
 
 **Motor de ejecución (fase inicial):** `POST /api/plugins/execute` valida la identidad del dispositivo, que el Plugin siga aprobado, que esté instalado y activo, que la acción exista en el manifiesto y que su permiso haya sido concedido. Las acciones de escritura exigen `confirmWrite: true`. Cada acción puede declarar `permission`; si omite ese campo, solo se infiere cuando el Plugin declara exactamente un permiso. El motor nunca toma dominios ni URLs desde el manifiesto.
 
-Los adaptadores son una lista interna controlada por el Worker. **Actualmente no hay adaptadores de proveedores habilitados**, por lo que la ruta devuelve `501 ADAPTER_NOT_CONFIGURED` después de validar la solicitud. No se hacen llamadas externas ni se aceptan hosts, código o credenciales aportados por el Plugin. La conexión real de calendario requiere elegir un proveedor y completar su autenticación segura.
+Los adaptadores son una lista interna controlada por el Worker. **Google Calendar Reader** es el primer adaptador oficial de solo lectura: consulta los próximos eventos del calendario principal y devuelve únicamente título, inicio, fin, ubicación y estado. No acepta URLs de proveedor desde el manifiesto ni realiza escrituras.
+
+### Google Calendar (OAuth 2.0, solo lectura)
+
+Rutas:
+- `POST /api/plugins/google-calendar/connect`: requiere prueba ECDSA del dispositivo, Plugin `google-calendar-reader` instalado y activo, y permiso `calendar.read`. Devuelve una URL de autorización de Google.
+- `GET /oauth/google/callback`: callback OAuth fijo del Worker.
+- `POST /api/plugins/execute` con `pluginId: "google-calendar-reader"` y `actionId: "list-events"`: consulta hasta 20 eventos próximos.
+
+El conector usa exclusivamente el scope `https://www.googleapis.com/auth/calendar.readonly`. El refresh token se cifra con AES-GCM antes de guardarse en D1; la clave de cifrado y el secreto OAuth solo existen como secretos/variables privadas del Worker. La verificación usa `state`, PKCE S256, expiración de 10 minutos y callback fijo; el navegador nunca recibe tokens.
+
+Secretos/variables requeridos en Cloudflare:
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET` (secreto)
+- `GOOGLE_REDIRECT_URI` (debe coincidir exactamente con la URI registrada en Google)
+- `GOOGLE_TOKEN_ENCRYPTION_KEY` (secreto: 32 bytes aleatorios codificados en base64url)
+
+Callback recomendado: `https://katia-extensions-skills-api.gio09062009.workers.dev/oauth/google/callback`.
+
+Aplicar la migración `0004_google_calendar.sql` antes de desplegar. No desplegar hasta configurar los cuatro valores y revisar el OAuth consent screen. En modo externo de prueba de Google, solo las cuentas añadidas como test users pueden autorizar y los refresh tokens expiran a los 7 días; para uso público se requiere completar el proceso de publicación/verificación que corresponda. No se debe activar facturación ni cambiar el proyecto al nivel Scaled: mantener Google Workspace API en Standard Tier.
+
+El manifiesto de referencia está en `examples/google-calendar-reader/`. Para instalarlo desde el catálogo, publicarlo como Plugin oficial mediante el flujo de revisión y aprobarlo. No se habilita automáticamente por existir el archivo de ejemplo.
 
 Ejemplo: [examples/plugin/katia.plugin.json](../examples/plugin/katia.plugin.json).
 
