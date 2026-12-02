@@ -17,6 +17,7 @@ h1{font-size:clamp(27px,6vw,38px);letter-spacing:-.8px;margin:14px 0 8px}.muted{
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{padding:16px}.card-head{display:flex;align-items:center;gap:11px}.app-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#8c55d526;color:#d7baff;font-size:20px;flex:none}.card h3{font-size:16px;margin:0}.meta{font-size:12px;color:var(--muted);margin-top:3px}.card p{font-size:13px;color:#c8bbd9;line-height:1.5;min-height:58px}.card-actions{display:flex;gap:8px;flex-wrap:wrap}.card-actions .btn{font-size:13px;padding:9px 11px}.status{font-size:11px;color:var(--green);margin-left:auto}.empty{border:1px dashed var(--line);border-radius:16px;padding:25px;text-align:center;color:var(--muted);grid-column:1/-1}
 .back{background:none;border:0;color:#d5baff;padding:8px 0;cursor:pointer;font:inherit}.detail{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:20px;margin-top:14px}.detail h2{margin:0 0 8px}.detail li{color:#d1c4e0;margin:8px 0;line-height:1.45}.notice{display:none;margin:14px 0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#1b1230;color:var(--muted);line-height:1.5}.notice.show{display:block}.notice.good{border-color:#397b63;color:#b8f2d7}
 footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
+.admin-list{display:grid;gap:12px;margin-top:14px}.admin-card{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:15px;overflow-wrap:anywhere}.admin-card h3{margin:0 0 6px}.admin-card pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;background:#120b1f;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;color:#d9c9ef}.admin-note{min-height:76px}.admin-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 @media(max-width:560px){main{padding:14px 15px 36px}.choices,.cards{grid-template-columns:1fr}.choice{min-height:145px}.card p{min-height:0}.top{padding-bottom:12px}}
 
 .import-panel{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:17px;margin:16px 0}
@@ -102,14 +103,30 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 <section id="skillDetail" class="view">
  <button class="back" data-back-skills>← Volver a Skills</button><div id="detailContent"></div>
 </section>
-<footer>Prototipo independiente · Sin conexión con la producción de Katia AI</footer>
+
+<section id="admin" class="view">
+ <button class="back" data-home>← Volver al centro</button>
+ <div class="eyebrow">Área privada</div><h1>Moderación</h1>
+ <p class="muted">Revisá los envíos de Skills y Plugins antes de publicarlos. El token se mantiene solo en la memoria de esta página y se borra al recargar o salir.</p>
+ <div class="import-panel" id="adminLoginPanel">
+  <label>Token administrativo<input id="adminTokenInput" class="field" type="password" autocomplete="off" spellcheck="false" placeholder="Pegá el ADMIN_TOKEN configurado en Cloudflare"></label>
+  <div class="toolbar"><button class="btn primary" id="adminConnect">Conectar al panel</button></div>
+ </div>
+ <div id="adminStatus" class="notice" role="status" aria-live="polite"></div>
+ <div id="adminQueue" style="display:none">
+  <div class="toolbar"><button class="btn" id="adminRefresh">Actualizar cola</button><button class="btn" id="adminLogout">Desconectar</button></div>
+  <h2>Skills pendientes</h2><div id="pendingSkills" class="admin-list"></div>
+  <h2>Plugins pendientes</h2><div id="pendingPlugins" class="admin-list"></div>
+ </div>
+</section>
+<footer>Prototipo independiente · Sin conexión con la producción de Katia AI · <button class="back" id="openAdmin" type="button">Administración</button></footer>
 </main>
 <script>
 let skills=[],plugins=[];
 const installedKey='katia_extensions_demo_installed_v1';
 let installed=readInstalled(),category='Todas',onlyInstalled=false,currentSkill=null,analyzedSkill=null;
 const pluginInstalledKey='katia_extensions_plugins_demo_installed_v1';
-let installedPlugins=readInstalledPlugins(),analyzedPlugin=null;
+let installedPlugins=readInstalledPlugins(),analyzedPlugin=null,adminToken='';
 const API_BASE='https://katia-extensions-skills-api.gio09062009.workers.dev';
 function readInstalled(){try{const v=JSON.parse(localStorage.getItem(installedKey)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch{return []}}
 function saveInstalled(){try{localStorage.setItem(installedKey,JSON.stringify(installed))}catch{showNotice('El navegador no permitió guardar la marca local.',false)}}
@@ -259,6 +276,76 @@ function openPluginDetail(id){
  const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installedPlugins.includes(p.id)?'Quitar marca':'Simular instalación';btn.addEventListener('click',()=>{togglePluginInstall(p.id);openPluginDetail(p.id)});
  box.append(title,desc,provider,auth,actionsTitle,ul,note,btn);root.append(box);show('pluginDetail');
 }
+
+
+function adminMessage(message,good=false){const el=document.getElementById('adminStatus');el.textContent=message;el.className='notice show'+(good?' good':'')}
+async function adminRequest(path,options={}){
+ if(!adminToken)throw new Error('Ingresá el token administrativo.');
+ const headers={Accept:'application/json',...(options.headers||{}),Authorization:'Bearer '+adminToken};
+ const response=await fetch(API_BASE+path,{...options,headers});
+ let data;try{data=await response.json()}catch{throw new Error('La API devolvió una respuesta no válida.')}
+ if(response.status===401)throw new Error('Token incorrecto o sin autorización.');
+ if(!response.ok||!data.ok)throw new Error(data.error||'Error HTTP '+response.status);
+ return data;
+}
+function adminText(tag,value,className=''){const el=document.createElement(tag);el.textContent=value;if(className)el.className=className;return el}
+function renderAdminRows(type,rows,root){
+ root.innerHTML='';
+ if(!rows.length){root.append(adminText('div','No hay envíos pendientes.','empty'));return}
+ rows.forEach(item=>{
+  const card=document.createElement('article');card.className='admin-card';
+  const name=type==='skills'?item.skill_name:item.plugin_name;
+  const version=type==='skills'?item.skill_version:item.plugin_version;
+  card.append(adminText('h3',name+' · v'+version));
+  card.append(adminText('p','Repositorio: '+item.repository+' · Rama: '+item.branch,'meta'));
+  card.append(adminText('p','Enviado: '+item.submitted_at+' · Commit: '+item.commit_sha,'meta'));
+  let manifestText=item.manifest_json;try{manifestText=JSON.stringify(JSON.parse(item.manifest_json),null,2)}catch{}
+  card.append(adminText('p','Manifiesto','meta'),adminText('pre',manifestText));
+  card.append(adminText('p','Instrucciones','meta'),adminText('pre',String(item.instructions_text||'').slice(0,5000)));
+  const note=document.createElement('textarea');note.className='field admin-note';note.placeholder='Nota de revisión (obligatoria para rechazar)';note.setAttribute('aria-label','Nota de moderación');
+  const actions=document.createElement('div');actions.className='admin-actions';
+  const approve=document.createElement('button');approve.className='btn primary';approve.textContent='Aprobar';
+  const reject=document.createElement('button');reject.className='btn';reject.textContent='Rechazar';
+  approve.addEventListener('click',()=>reviewAdminSubmission(type,item.id,'approved',note,approve,reject));
+  reject.addEventListener('click',()=>reviewAdminSubmission(type,item.id,'rejected',note,approve,reject));
+  actions.append(approve,reject);card.append(note,actions);root.append(card);
+ });
+}
+async function loadAdminQueue(){
+ const [skillsData,pluginsData]=await Promise.all([
+  adminRequest('/api/admin/submissions?status=pending_review'),
+  adminRequest('/api/admin/plugin-submissions?status=pending_review')
+ ]);
+ renderAdminRows('skills',skillsData.submissions||[],document.getElementById('pendingSkills'));
+ renderAdminRows('plugins',pluginsData.submissions||[],document.getElementById('pendingPlugins'));
+ adminMessage('Conectado. Revisá cada envío antes de aprobarlo.',true);
+}
+async function reviewAdminSubmission(type,id,decision,note,approve,reject){
+ const reason=note.value.trim();
+ if(decision==='rejected'&&!reason){adminMessage('Para rechazar un envío, escribí el motivo en la nota.');note.focus();return}
+ if(!window.confirm(decision==='approved'?'¿Aprobar y publicar esta extensión en el catálogo?':'¿Rechazar este envío?'))return;
+ approve.disabled=true;reject.disabled=true;
+ try{
+  const path=type==='skills'?'/api/admin/submissions/':'/api/admin/plugin-submissions/';
+  await adminRequest(path+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision,note:reason})});
+  adminMessage(decision==='approved'?'Aprobado y publicado en el catálogo.':'Envío rechazado. La nota quedó registrada.',true);
+  await loadAdminQueue();
+ }catch(error){adminMessage(error.message||'No se pudo guardar la decisión.');approve.disabled=false;reject.disabled=false}
+}
+document.getElementById('openAdmin').addEventListener('click',()=>show('admin'));
+document.getElementById('adminConnect').addEventListener('click',async()=>{
+ const token=document.getElementById('adminTokenInput').value.trim();
+ if(token.length<32){adminMessage('El token debe tener al menos 32 caracteres.');return}
+ adminToken=token;const button=document.getElementById('adminConnect');button.disabled=true;button.textContent='Conectando…';
+ try{await loadAdminQueue();document.getElementById('adminQueue').style.display='block';document.getElementById('adminLoginPanel').style.display='none';document.getElementById('adminTokenInput').value=''}
+ catch(error){adminToken='';adminMessage(error.message||'No se pudo conectar.')}
+ finally{button.disabled=false;button.textContent='Conectar al panel'}
+});
+document.getElementById('adminRefresh').addEventListener('click',async()=>{try{await loadAdminQueue()}catch(error){adminMessage(error.message||'No se pudo actualizar.')}});
+document.getElementById('adminLogout').addEventListener('click',()=>{
+ adminToken='';document.getElementById('adminTokenInput').value='';document.getElementById('adminQueue').style.display='none';document.getElementById('adminLoginPanel').style.display='block';document.getElementById('pendingSkills').innerHTML='';document.getElementById('pendingPlugins').innerHTML='';adminMessage('Sesión administrativa cerrada.');
+});
+
 async function loadPluginCatalog(){
  const n=document.getElementById('pluginNotice');
  try{
