@@ -8,8 +8,8 @@ ALLOWED_ORIGINS = "https://gio09062009-droid.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "katia-extensions-skills"
-database_id = "REPLACE_WITH_NEW_DATABASE_ID"
+database_id = "987007de-8c20-494a-92dc-4f13bc5c3e35"
 migrations_dir = "migrations"
 
-# Add a Rate Limiting binding named SUBMISSION_LIMITER before deployment.
+# SUBMISSION_LIMITER is configured as a Cloudflare Rate Limiting binding in the deployed Worker.
 # Configure ADMIN_TOKEN as a Worker secret; never commit its value.
