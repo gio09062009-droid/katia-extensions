@@ -9,16 +9,16 @@ Espacio de desarrollo independiente para reunir **Skills** y **Plugins** de Kati
 - [x] Entradas separadas para Skills y Plugins.
 - [x] Catálogo inicial de Skills con búsqueda y categorías.
 - [x] Ficha de detalles y funciones de demostración para instalar/desinstalar.
-- [ ] Importación real y análisis seguro desde GitHub.
+- [x] Análisis preliminar de Skills desde repositorios públicos de GitHub (solo lectura; sin instalación ni ejecución).
 - [ ] Catálogo y motor de Plugins.
 - [ ] Permisos, administración persistente y pruebas de seguridad.
 - [ ] Integración futura con Katia AI.
 
 ## Probar el prototipo
 
-Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de demostración, abrir sus detalles y probar los botones de instalar/desinstalar.
+Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de demostración, abrir sus detalles y probar los botones de instalar/desinstalar (simulados). En **Importar desde GitHub**, probá `gio09062009-droid/katia-skill-demo` con la rama `main` para analizar el manifiesto y las instrucciones.
 
-**Importante:** la instalación actual es solo una simulación guardada en el almacenamiento local del navegador. No descarga ni ejecuta código, no instala la Skill real y no se conecta con Katia AI.
+**Importante:** las instalaciones del catálogo siguen siendo una simulación local. El análisis de GitHub consulta solo repositorios públicos y lee `katia.skill.json` más el archivo declarativo indicado en el manifiesto. No ejecuta código, no instala la Skill real, no aprueba publicaciones y no se conecta con Katia AI. El informe es preliminar y no sustituye una auditoría de seguridad. Hay límites de tamaño para los archivos analizados.
 
 ## Principios del proyecto
 
