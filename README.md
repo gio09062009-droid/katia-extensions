@@ -21,8 +21,8 @@ GitHub Pages está publicado desde `main` / raíz. La interfaz se abrió en nave
 - [x] Importación desde GitHub y envío a revisión para Plugins.
 - [x] Catálogos públicos conectados: solo muestran elementos aprobados.
 - [x] Ejemplo de manifiesto declarativo de Plugin.
-- [x] Pruebas automáticas de sintaxis, validación, envíos, moderación y CORS.
 - [x] Panel visual privado para revisar y aprobar/rechazar envíos.
+- [x] Pruebas automáticas de sintaxis, validación, envíos, moderación y CORS.
 - [ ] Instalación real y sincronización de Skills/Plugins con Katia AI.
 - [ ] Sistema de cuentas, sincronización visitante/registrado y permisos en ejecución.
 - [ ] Integración futura con Katia AI, en una fase separada y con autorización específica.
@@ -71,10 +71,16 @@ D1: `katia-extensions-skills`, con tablas separadas `skill_submissions` y `plugi
 
 Documentación técnica: [worker/README.md](worker/README.md).
 
-## Moderación inicial\n\nEl panel **Administración** consulta las colas privadas de Skills y Plugins y permite aprobar o rechazar cada envío. Rechazar exige una nota. La autenticación usa `ADMIN_TOKEN` por Bearer; no se persiste en `localStorage`. Como el secreto inicial se generó automáticamente y Cloudflare no permite leerlo, el propietario debe reemplazarlo en Cloudflare antes de su primer acceso.\n\n## Límites actuales (importante)
+## Moderación inicial
+
+El panel **Administración** consulta las colas privadas de Skills y Plugins y permite aprobar o rechazar cada envío. Rechazar exige una nota. La autenticación usa `ADMIN_TOKEN` por Bearer; no se persiste en `localStorage`.
+
+El secreto inicial se generó automáticamente y Cloudflare no permite leerlo. Antes del primer acceso, el propietario debe reemplazarlo en Cloudflare por un valor aleatorio propio de al menos 32 caracteres y usar ese mismo valor en el panel. No compartirlo por chat ni guardarlo en el repositorio.
+
+## Límites actuales (importante)
 
 - Las marcas de instalar/desinstalar son **simulaciones locales**. No descargan, instalan, ejecutan ni conectan una extensión a Katia AI.
-- El panel visual privado de moderación todavía no existe. Las rutas administrativas están protegidas por secreto y no se exponen al navegador.
+- El panel visual privado de moderación está implementado, pero requiere configurar el secreto administrativo propio para iniciar sesión.
 - No hay almacenamiento de credenciales de terceros ni ejecución de acciones de Plugins.
 - No hay cuentas, sincronización entre dispositivos ni sincronización visitante/registrado.
 - Todos los Plugins serán gratuitos, según la decisión del proyecto.
