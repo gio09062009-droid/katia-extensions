@@ -140,7 +140,7 @@ La instalación registra y habilita el paquete declarativo; no ejecuta código d
 - Cuerpo de envío: máximo 4 KiB.
 - Rate limit separado para Skills y Plugins.
 - Commit SHA fijado para evitar cambios de rama después de la revisión.
-- CORS limitado al origen de GitHub Pages.
+- CORS público sin credenciales para rutas de catálogo, envío y prueba de dispositivo; CORS administrativo limitado al origen oficial de GitHub Pages.
 - Solo extensiones aprobadas aparecen en los catálogos públicos.
 - Sin ejecución de código, instalación de paquetes, acceso a credenciales ni llamadas a proveedores.
 - Moderación privada con secreto y panel visual en GitHub Pages.
