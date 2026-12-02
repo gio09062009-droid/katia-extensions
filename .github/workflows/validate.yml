@@ -45,8 +45,17 @@ jobs:
           console.log('HTML structure and API connection checks passed.');
           NODE
           node --check /tmp/katia-extensions.js
-      - name: Check Worker JavaScript syntax
-        run: node --check worker/src/index.js
+      - name: Check Worker JavaScript syntax and public GitHub reads
+        run: |
+          node --check worker/src/index.js
+          if grep -q 'api.github.com' worker/src/index.js; then
+            echo "Worker must not depend on unauthenticated GitHub API rate limits."
+            exit 1
+          fi
+          if grep -q 'window.confirm' index.html; then
+            echo "Native confirmation dialogs are not supported in the mobile submission flow."
+            exit 1
+          fi
       - name: Run Skills API unit tests
         working-directory: worker
         run: npm test
