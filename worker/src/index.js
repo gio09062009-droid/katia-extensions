@@ -48,12 +48,25 @@ function validateBranch(value) {
 
 function validateManifest(manifest) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error("El manifiesto debe ser un objeto JSON.");
+  const allowedKeys = new Set(["manifest_version", "id", "name", "version", "description", "publisher", "categories", "capabilities", "permissions", "entrypoint", "license"]);
+  for (const key of Object.keys(manifest)) if (!allowedKeys.has(key)) throw new Error("Campo no permitido en el manifiesto de Skill: " + key);
+  if (manifest.publisher !== undefined) {
+    if (!manifest.publisher || typeof manifest.publisher !== "object" || Array.isArray(manifest.publisher)) throw new Error("El publisher de la Skill no es válido.");
+    for (const key of Object.keys(manifest.publisher)) if (!["name", "repository"].includes(key)) throw new Error("Campo no permitido en publisher.");
+    if (manifest.publisher.name !== undefined && (typeof manifest.publisher.name !== "string" || !manifest.publisher.name.trim() || manifest.publisher.name.length > 100)) throw new Error("Nombre de publisher inválido.");
+    if (manifest.publisher.repository !== undefined) parseRepository(manifest.publisher.repository);
+  }
+  if (manifest.license !== undefined && (typeof manifest.license !== "string" || manifest.license.length > 50)) throw new Error("Licencia inválida.");
   if (manifest.manifest_version !== "1.0") throw new Error("Versión de manifiesto no compatible; se requiere 1.0.");
   if (typeof manifest.id !== "string" || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(manifest.id)) throw new Error("ID inválido.");
   if (typeof manifest.name !== "string" || !manifest.name.trim() || manifest.name.length > 100) throw new Error("Nombre inválido.");
   if (typeof manifest.version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version)) throw new Error("Versión inválida; usá semver, por ejemplo 1.0.0.");
   if (manifest.description !== undefined && (typeof manifest.description !== "string" || manifest.description.length > 500)) throw new Error("Descripción inválida o demasiado larga.");
-  if (!manifest.entrypoint || manifest.entrypoint.type !== "declarative" || typeof manifest.entrypoint.path !== "string") {
+  if (!manifest.entrypoint || typeof manifest.entrypoint !== "object" || Array.isArray(manifest.entrypoint)) {
+    throw new Error("Solo se admiten puntos de entrada declarativos.");
+  }
+  for (const key of Object.keys(manifest.entrypoint)) if (!["type", "path"].includes(key)) throw new Error("Campo no permitido en el punto de entrada de Skill.");
+  if (manifest.entrypoint.type !== "declarative" || typeof manifest.entrypoint.path !== "string") {
     throw new Error("Solo se admiten puntos de entrada declarativos.");
   }
   const path = manifest.entrypoint.path;
@@ -311,7 +324,9 @@ function validatePluginManifest(m) {
     if (typeof a.path !== "string" || a.path.length > 160 || !a.path.startsWith("/") || a.path.startsWith("//") || !/^\/[A-Za-z0-9._~/-]*$/.test(a.path) || a.path.split("/").some(p => p === "." || p === "..")) throw new Error("La ruta de acción debe ser relativa y segura.");
     if (!["read","write"].includes(a.risk) || (a.method === "GET" && a.risk !== "read") || (a.method !== "GET" && a.risk !== "write")) throw new Error("El nivel de riesgo no coincide con el método HTTP.");
   }
-  if (!m.entrypoint || m.entrypoint.type !== "declarative" || typeof m.entrypoint.path !== "string") throw new Error("El Plugin debe tener instrucciones declarativas.");
+  if (!m.entrypoint || typeof m.entrypoint !== "object" || Array.isArray(m.entrypoint)) throw new Error("El Plugin debe tener instrucciones declarativas.");
+  for (const k of Object.keys(m.entrypoint)) if (!["type", "path"].includes(k)) throw new Error("Campo no permitido en el punto de entrada del Plugin.");
+  if (m.entrypoint.type !== "declarative" || typeof m.entrypoint.path !== "string") throw new Error("El Plugin debe tener instrucciones declarativas.");
   const p = m.entrypoint.path;
   if (p.length > 180 || p.startsWith("/") || p.split("/").some(x => !x || x === "." || x === ".." || x.includes("\\")) || !/\.(md|txt)$/i.test(p)) throw new Error("Las instrucciones deben ser un archivo interno .md o .txt.");
   return m;
