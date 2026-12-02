@@ -43,6 +43,7 @@ Ambas tablas guardan una instantánea fijada a un commit SHA de GitHub. Estados:
 | PATCH | `/api/admin/submissions/{id}` | Bearer token | Aprueba/rechaza una Skill |
 | POST | `/api/plugins/submit` | Público + limitador Plugins | Valida y registra un Plugin |
 | GET | `/api/plugins/catalog` | Público | Lista solo Plugins aprobados |
+| POST | `/api/plugins/execute` | Prueba ECDSA + Plugin instalado/activo | Valida acción y permisos; requiere adaptador oficial |
 | GET | `/api/admin/plugin-submissions?status=pending_review` | Bearer token | Lista envíos de Plugins |
 | PATCH | `/api/admin/plugin-submissions/{id}` | Bearer token | Aprueba/rechaza un Plugin |
 
@@ -132,7 +133,7 @@ El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se 
 
 La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. La nueva ruta de ejecución reutiliza esta prueba y verifica el estado aprobado/activo y los permisos en D1 antes de considerar un adaptador. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
 
-La instalación registra y habilita el paquete declarativo; no ejecuta código del repositorio ni realiza llamadas a los proveedores. La ejecución real de acciones externas y la gestión segura de credenciales requieren una fase de conectores/OAuth independiente.
+La instalación registra el paquete declarativo; no ejecuta código del repositorio. La ruta de ejecución ya aplica controles, pero permanece cerrada con `501 ADAPTER_NOT_CONFIGURED` hasta que se habilite un adaptador oficial de proveedor. La conexión real y la gestión segura de credenciales requieren una fase de conectores/OAuth independiente.
 
 ## Límites y seguridad
 
