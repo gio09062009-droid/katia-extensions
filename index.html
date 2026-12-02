@@ -69,8 +69,34 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 </section>
 
 <section id="plugins" class="view">
- <button class="back" data-home>← Volver al centro</button><div class="eyebrow">Catálogo</div><h1>Plugins</h1>
- <div class="detail"><div class="symbol">⌘</div><h2>Motor de Plugins en desarrollo</h2><p class="muted">Los Plugins tendrán su propio formato, permisos y entorno aislado. No vamos a ejecutar código externo directamente dentro de Katia.</p><ul><li>Conexiones API y herramientas externas.</li><li>Permisos claros y revocables.</li><li>Revisión de seguridad antes de publicar.</li><li>Plugins gratuitos.</li></ul><span class="meta">Todavía no hay Plugins instalables.</span></div>
+ <button class="back" data-home>← Volver al centro</button><div class="eyebrow">Catálogo independiente</div><h1>Plugins</h1>
+ <p class="muted">Integraciones declarativas con servicios externos. Solo se muestran Plugins aprobados; esta versión no ejecuta acciones ni guarda credenciales.</p>
+ <div class="toolbar"><input id="pluginSearch" class="field search" type="search" placeholder="Buscar un Plugin..." aria-label="Buscar un Plugin"><button class="btn primary" id="openPluginImport">＋ Importar Plugin desde GitHub</button></div>
+ <div id="pluginCards" class="cards"></div>
+ <div id="pluginNotice" class="notice" role="status" aria-live="polite"></div>
+ <p class="meta">Todos los Plugins son gratuitos. Las marcas de instalación son simulaciones locales.</p>
+</section>
+
+<section id="pluginImport" class="view">
+ <button class="back" data-back-plugins>← Volver a Plugins</button>
+ <div class="eyebrow">Importación de Plugin</div><h1>Analizar un Plugin</h1>
+ <p class="muted">El motor de Plugins usa su propio manifiesto <code>katia.plugin.json</code>, permisos, autenticación declarada y acciones. No admite código ejecutable ni credenciales dentro del manifiesto.</p>
+ <div class="import-panel">
+  <form id="pluginGithubImportForm">
+   <div class="import-grid">
+    <label class="wide">Repositorio público (owner/repo)<input id="pluginGithubRepo" class="field" required maxlength="120" placeholder="usuario/mi-plugin" autocomplete="off" spellcheck="false"></label>
+    <label class="wide">Rama<input id="pluginGithubBranch" class="field" maxlength="100" value="main" placeholder="main" autocomplete="off" spellcheck="false"></label>
+   </div>
+   <div class="toolbar"><button class="btn primary" id="analyzePluginGithub" type="submit">Analizar Plugin</button></div>
+  </form>
+  <p class="meta">Solo repositorios públicos. Manifiesto máximo 64 KB e instrucciones 256 KB. Acciones HTTP declarativas; sin ejecución automática.</p>
+ </div>
+ <div id="pluginImportStatus" class="notice" role="status" aria-live="polite"></div>
+ <div id="pluginImportReport" aria-live="polite"></div>
+</section>
+
+<section id="pluginDetail" class="view">
+ <button class="back" data-back-plugins>← Volver a Plugins</button><div id="pluginDetailContent"></div>
 </section>
 
 <section id="skillDetail" class="view">
@@ -79,16 +105,21 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 <footer>Prototipo independiente · Sin conexión con la producción de Katia AI</footer>
 </main>
 <script>
-let skills=[];
+let skills=[],plugins=[];
 const installedKey='katia_extensions_demo_installed_v1';
 let installed=readInstalled(),category='Todas',onlyInstalled=false,currentSkill=null,analyzedSkill=null;
+const pluginInstalledKey='katia_extensions_plugins_demo_installed_v1';
+let installedPlugins=readInstalledPlugins(),analyzedPlugin=null;
 const API_BASE='https://katia-extensions-skills-api.gio09062009.workers.dev';
-function readInstalled(){try{return JSON.parse(localStorage.getItem(installedKey)||'[]')}catch{return []}}
-function saveInstalled(){localStorage.setItem(installedKey,JSON.stringify(installed))}
+function readInstalled(){try{const v=JSON.parse(localStorage.getItem(installedKey)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch{return []}}
+function saveInstalled(){try{localStorage.setItem(installedKey,JSON.stringify(installed))}catch{showNotice('El navegador no permitió guardar la marca local.',false)}}
+function readInstalledPlugins(){try{const v=JSON.parse(localStorage.getItem(pluginInstalledKey)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch{return []}}
+function saveInstalledPlugins(){try{localStorage.setItem(pluginInstalledKey,JSON.stringify(installedPlugins))}catch{pluginNotice('El navegador no permitió guardar la marca local.',false)}}
 function show(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));window.scrollTo(0,0)}
-document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.open==='skills'){show('skills');loadCatalog()}else show('plugins')}));
+document.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.open==='skills'){show('skills');loadCatalog()}else{show('plugins');loadPluginCatalog()}}));
 document.querySelectorAll('[data-home]').forEach(b=>b.addEventListener('click',()=>show('home')));
 document.querySelector('[data-back-skills]').addEventListener('click',()=>{renderSkills();show('skills')});
+document.querySelectorAll('[data-back-plugins]').forEach(b=>b.addEventListener('click',()=>{renderPlugins();show('plugins')}));
 function renderSkills(){
  const q=document.getElementById('search').value.trim().toLowerCase();
  const list=skills.filter(s=>(category==='Todas'||s.category===category)&&(!onlyInstalled||installed.includes(s.id))&&(!q||(s.name+' '+s.description+' '+s.category).toLowerCase().includes(q)));
@@ -188,6 +219,114 @@ importForm.addEventListener('submit',async event=>{
  }catch(error){importMessage('No se pudo analizar: '+(error&&error.message?error.message:'error desconocido'));report.innerHTML=''}
  finally{button.disabled=false;button.textContent='Analizar repositorio'}
 });
+
+
+
+function pluginNotice(message,good=false){const n=document.getElementById('pluginNotice');n.textContent=message;n.className='notice show'+(good?' good':'')}
+function renderPlugins(){
+ const q=document.getElementById('pluginSearch').value.trim().toLowerCase();
+ const list=plugins.filter(p=>!q||(p.name+' '+p.description+' '+p.provider.name+' '+p.category).toLowerCase().includes(q));
+ const root=document.getElementById('pluginCards');root.innerHTML='';
+ if(!list.length){root.innerHTML='<div class="empty">Todavía no hay Plugins aprobados con esta búsqueda. Podés enviar uno desde GitHub para revisión.</div>';return}
+ list.forEach(p=>{
+  const active=installedPlugins.includes(p.id),article=document.createElement('article');article.className='card';
+  const head=document.createElement('div');head.className='card-head';
+  const icon=document.createElement('div');icon.className='app-icon';icon.textContent='⌘';
+  const info=document.createElement('div');const name=document.createElement('h3');name.textContent=p.name;const meta=document.createElement('div');meta.className='meta';meta.textContent=p.provider.name+' · v'+p.version;info.append(name,meta);head.append(icon,info);
+  if(active){const status=document.createElement('span');status.className='status';status.textContent='Marcado';head.append(status)}
+  const desc=document.createElement('p');desc.textContent=p.description;
+  const actions=document.createElement('div');actions.className='card-actions';
+  const details=document.createElement('button');details.className='btn';details.textContent='Ver detalles';details.addEventListener('click',()=>openPluginDetail(p.id));
+  const install=document.createElement('button');install.className='btn primary';install.textContent=active?'Quitar marca':'Simular instalación';install.addEventListener('click',()=>togglePluginInstall(p.id));
+  actions.append(details,install);article.append(head,desc,actions);root.append(article);
+ });
+}
+function togglePluginInstall(id){
+ if(installedPlugins.includes(id)){installedPlugins=installedPlugins.filter(x=>x!==id);pluginNotice('Se quitó la marca local. No se conectó ningún servicio externo.',false)}
+ else{installedPlugins.push(id);pluginNotice('Plugin marcado en la demostración local. No se ejecutaron acciones ni se guardaron credenciales.',true)}
+ saveInstalledPlugins();renderPlugins();
+}
+function openPluginDetail(id){
+ const p=plugins.find(x=>x.id===id);if(!p)return;const root=document.getElementById('pluginDetailContent');root.innerHTML='';
+ const box=document.createElement('div');box.className='detail';
+ const title=safeText('h2',p.name),desc=safeText('p',p.description);desc.className='muted';
+ const provider=safeText('p','Proveedor: '+p.provider.name+' · Versión: '+p.version);provider.className='meta';
+ const auth=safeText('p','Autenticación declarada: '+p.auth.type+' · Permisos: '+(p.permissions.join(', ')||'Ninguno'));auth.className='meta';
+ const actionsTitle=safeText('h3','Acciones declaradas (no ejecutables en esta versión)');
+ const ul=document.createElement('ul');
+ p.actions.forEach(a=>{const li=safeText('li',a.name+' — '+a.method+' '+a.path+' · '+a.risk+' · '+a.description);ul.append(li)});
+ const note=safeText('p','Aprobado para el catálogo. La instalación real, la conexión de credenciales y la ejecución de acciones todavía no están habilitadas.');note.className='warn';
+ const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installedPlugins.includes(p.id)?'Quitar marca':'Simular instalación';btn.addEventListener('click',()=>{togglePluginInstall(p.id);openPluginDetail(p.id)});
+ box.append(title,desc,provider,auth,actionsTitle,ul,note,btn);root.append(box);show('pluginDetail');
+}
+async function loadPluginCatalog(){
+ const n=document.getElementById('pluginNotice');
+ try{
+  const response=await fetch(API_BASE+'/api/plugins/catalog',{headers:{Accept:'application/json'},cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok||!data.ok||!Array.isArray(data.plugins))throw new Error(data.error||'No se pudo cargar el catálogo.');
+  plugins=data.plugins.map(item=>({id:item.id,name:item.name,version:item.version,repository:item.repository,commitSha:item.commit_sha,approvedAt:item.approved_at,description:item.manifest.description,provider:item.manifest.provider,auth:item.manifest.auth,permissions:item.manifest.permissions||[],capabilities:item.manifest.capabilities||[],actions:item.manifest.actions||[],category:(item.manifest.categories||[])[0]||'General'}));
+  renderPlugins();n.textContent=plugins.length?'Catálogo actualizado: '+plugins.length+' Plugin(s) aprobado(s).':'Catálogo conectado. Todavía no hay Plugins aprobados.';n.className='notice show';
+ }catch(error){n.textContent='No se pudo actualizar el catálogo: '+(error.message||'error de conexión');n.className='notice show';renderPlugins()}
+}
+document.getElementById('pluginSearch').addEventListener('input',renderPlugins);
+document.getElementById('openPluginImport').addEventListener('click',()=>show('pluginImport'));
+function pluginImportMessage(message,good=false){const el=document.getElementById('pluginImportStatus');el.textContent=message;el.className='notice show'+(good?' good':'')}
+function validatePluginClient(m){
+ const allowed=['manifest_version','id','name','version','description','provider','auth','permissions','categories','capabilities','actions','entrypoint'];
+ if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!allowed.includes(k)))throw new Error('El manifiesto contiene campos no permitidos.');
+ if(m.manifest_version!=='1.0'||typeof m.id!=='string'||!/^[a-z0-9][a-z0-9-]{2,79}$/.test(m.id))throw new Error('Versión o ID de Plugin no válido.');
+ if(typeof m.name!=='string'||!m.name.trim()||m.name.length>100||typeof m.description!=='string'||!m.description.trim()||m.description.length>500)throw new Error('Nombre o descripción inválidos.');
+ if(typeof m.version!=='string'||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(m.version))throw new Error('Versión semver inválida.');
+ if(!m.provider||typeof m.provider.name!=='string'||!m.provider.name.trim())throw new Error('Falta el proveedor.');
+ if(m.provider.website!==undefined){let u;try{u=new URL(m.provider.website)}catch{throw new Error('La web del proveedor no es válida.')}if(u.protocol!=='https:')throw new Error('La web del proveedor debe usar HTTPS.')}
+ if(!m.auth||!['none','oauth2','api_key'].includes(m.auth.type)||Object.keys(m.auth).some(k=>k!=='type'))throw new Error('Tipo de autenticación no permitido o contiene credenciales.');
+ for(const field of ['permissions','categories','capabilities']){if(m[field]!==undefined&&(!Array.isArray(m[field])||m[field].length>40||m[field].some(x=>typeof x!=='string'||x.length>80)))throw new Error('El campo '+field+' no es válido.');if(m[field]===undefined)m[field]=[]}
+ if(!Array.isArray(m.actions)||m.actions.length<1||m.actions.length>30)throw new Error('El Plugin debe declarar entre 1 y 30 acciones.');
+ const ids=new Set();for(const a of m.actions){if(!a||typeof a!=='object'||Object.keys(a).some(k=>!['id','name','description','method','path','risk'].includes(k)))throw new Error('Una acción contiene campos no permitidos.');if(typeof a.id!=='string'||!/^[a-z0-9][a-z0-9-]{1,49}$/.test(a.id)||ids.has(a.id))throw new Error('ID de acción inválido o repetido.');ids.add(a.id);if(typeof a.name!=='string'||!a.name.trim()||a.name.length>80||typeof a.description!=='string'||!a.description.trim()||a.description.length>300)throw new Error('Nombre o descripción de acción inválidos.');if(!['GET','POST','PUT','PATCH','DELETE'].includes(a.method))throw new Error('Método HTTP no permitido.');if(typeof a.path!=='string'||a.path.length>160||!a.path.startsWith('/')||a.path.startsWith('//')||!/^\/[A-Za-z0-9._~/-]*$/.test(a.path)||a.path.split('/').some(x=>x==='.'||x==='..'))throw new Error('Ruta de acción no permitida.');if(!['read','write'].includes(a.risk)||(a.method==='GET'&&a.risk!=='read')||(a.method!=='GET'&&a.risk!=='write'))throw new Error('El riesgo debe coincidir con el método HTTP.')}
+ if(!m.entrypoint||m.entrypoint.type!=='declarative'||typeof m.entrypoint.path!=='string'||m.entrypoint.path.startsWith('/')||m.entrypoint.path.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\'))||!/\.(md|txt)$/i.test(m.entrypoint.path))throw new Error('El punto de entrada debe ser una ruta interna .md o .txt.');
+ return m;
+}
+function renderPluginImportReport(m,instructions,owner,repo,branch){
+ const root=document.getElementById('pluginImportReport');root.innerHTML='';
+ const box=document.createElement('div');box.className='report';box.append(safeText('h3','Informe preliminar: '+m.name));
+ const meta=safeText('p','ID: '+m.id+' · Versión: '+m.version+' · Proveedor: '+m.provider.name);meta.className='meta';
+ const source=safeText('p','Origen: '+owner+'/'+repo+' · Rama: '+branch);source.className='meta';
+ const auth=safeText('p','Autenticación declarada: '+m.auth.type+' · Permisos: '+(m.permissions.join(', ')||'Ninguno'));auth.className='meta';
+ const list=document.createElement('ul');m.actions.forEach(a=>list.append(safeText('li',a.name+' — '+a.method+' '+a.path+' · riesgo '+a.risk)));
+ const preview=safeText('pre',instructions.slice(0,1800)+(instructions.length>1800?'\n… vista previa limitada':''));preview.setAttribute('aria-label','Vista previa de instrucciones');
+ const warning=safeText('p','Análisis preliminar. Las acciones se guardarán como declaraciones; no se ejecutarán ni se conectarán credenciales. El envío requiere aprobación humana.');warning.className='warn';
+ const submit=document.createElement('button');submit.className='btn primary';submit.textContent='Enviar Plugin a revisión';submit.addEventListener('click',()=>submitPluginForReview(owner+'/'+repo,branch,submit));
+ box.append(meta,source,auth,safeText('h3','Acciones declaradas'),list,safeText('h3','Vista previa de instrucciones'),preview,warning,submit);root.append(box);
+}
+const pluginForm=document.getElementById('pluginGithubImportForm');
+pluginForm.addEventListener('submit',async event=>{
+ event.preventDefault();const repoValue=document.getElementById('pluginGithubRepo').value.trim(),branch=document.getElementById('pluginGithubBranch').value.trim()||'main';
+ const match=/^([A-Za-z0-9_.-]{1,39})\/([A-Za-z0-9_.-]{1,100})$/.exec(repoValue);
+ if(!match||match[1].startsWith('.')||match[2].startsWith('.')){pluginImportMessage('Escribí el repositorio con el formato owner/repo.');return}
+ if(!/^[A-Za-z0-9._/-]{1,100}$/.test(branch)||branch.includes('..')||branch.startsWith('/')||branch.endsWith('/')){pluginImportMessage('La rama no es válida.');return}
+ const owner=match[1],repo=match[2],button=document.getElementById('analyzePluginGithub'),report=document.getElementById('pluginImportReport');
+ button.disabled=true;button.textContent='Analizando…';report.innerHTML='';pluginImportMessage('Consultando manifiesto y documentación del Plugin…');
+ try{
+  const raw=await githubContent(owner,repo,branch,'katia.plugin.json',65536);let manifest;try{manifest=JSON.parse(raw)}catch{throw new Error('katia.plugin.json no contiene JSON válido.')}
+  manifest=validatePluginClient(manifest);
+  const instructions=await githubContent(owner,repo,branch,manifest.entrypoint.path,262144);if(!instructions.trim())throw new Error('El archivo de instrucciones está vacío.');
+  analyzedPlugin={repository:owner+'/'+repo,branch,manifest};renderPluginImportReport(manifest,instructions,owner,repo,branch);pluginImportMessage('Análisis preliminar completado. Revisá las acciones y permisos antes de enviar.',true);
+ }catch(error){analyzedPlugin=null;pluginImportMessage('No se pudo analizar: '+(error.message||'error desconocido'));report.innerHTML=''}
+ finally{button.disabled=false;button.textContent='Analizar Plugin'}
+});
+async function submitPluginForReview(repository,branch,button){
+ if(!analyzedPlugin||analyzedPlugin.repository!==repository){pluginImportMessage('Primero analizá nuevamente este repositorio.');return}
+ if(!window.confirm('¿Enviar '+analyzedPlugin.manifest.name+' a revisión? No se publicará ni ejecutará automáticamente.'))return;
+ button.disabled=true;button.textContent='Enviando…';
+ try{
+  const payload={repository};if(branch)payload.branch=branch;
+  const response=await fetch(API_BASE+'/api/plugins/submit',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload)});
+  const data=await response.json();
+  if(response.status===201&&data.ok){button.textContent='Enviado a revisión';pluginImportMessage('Plugin recibido. Estado: pendiente de revisión. ID: '+data.submission.id+'. Todavía no aparece en el catálogo.',true);button.disabled=true;analyzedPlugin=null;return}
+  throw new Error(data.error||'El servidor rechazó el envío (HTTP '+response.status+').');
+ }catch(error){pluginImportMessage('No se pudo enviar: '+(error.message||'error de conexión'));button.disabled=false;button.textContent='Reintentar envío'}
+}
 
 async function loadCatalog(){
  const root=document.getElementById('skillNotice');
