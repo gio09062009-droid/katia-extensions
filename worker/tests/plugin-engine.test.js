@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validatePluginExecution, getBuiltinAdapter } from "../src/plugin-engine.js";
+import { _test } from "../src/index.js";
 
 const manifest = {
   id: "calendar-reader",
@@ -50,4 +51,33 @@ test("requires explicit confirmation for write actions", () => {
 test("does not expose a generic or manifest-controlled network adapter", () => {
   assert.equal(getBuiltinAdapter("calendar-reader"), null);
   assert.equal(getBuiltinAdapter("https://attacker.example"), null);
+});
+
+test("manifest validator accepts declared action permissions and rejects undeclared ones", () => {
+  const valid = {
+    manifest_version: "1.0",
+    id: "calendar-reader",
+    name: "Calendar Reader",
+    version: "1.0.0",
+    description: "Read calendar events.",
+    provider: { name: "Example" },
+    auth: { type: "none" },
+    permissions: ["calendar.read"],
+    categories: [],
+    capabilities: ["calendar.events.list"],
+    actions: [{
+      id: "list-events",
+      name: "List events",
+      description: "List calendar events.",
+      method: "GET",
+      path: "/v1/events",
+      risk: "read",
+      permission: "calendar.read"
+    }],
+    entrypoint: { type: "declarative", path: "instructions.md" }
+  };
+  assert.equal(_test.validatePluginManifest(structuredClone(valid)).actions[0].permission, "calendar.read");
+  const invalid = structuredClone(valid);
+  invalid.actions[0].permission = "calendar.write";
+  assert.throws(() => _test.validatePluginManifest(invalid), /permiso de acción/);
 });
