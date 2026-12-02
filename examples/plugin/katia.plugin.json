@@ -1,0 +1,37 @@
+{
+  "manifest_version": "1.0",
+  "id": "katia-demo-calendar",
+  "name": "Katia Demo Calendar Connector",
+  "version": "1.0.0",
+  "description": "Ejemplo declarativo de un conector de calendario de solo lectura.",
+  "provider": {
+    "name": "Example Provider",
+    "website": "https://example.com"
+  },
+  "auth": {
+    "type": "none"
+  },
+  "permissions": [
+    "calendar.read"
+  ],
+  "categories": [
+    "productivity"
+  ],
+  "capabilities": [
+    "calendar.events.list"
+  ],
+  "actions": [
+    {
+      "id": "list-events",
+      "name": "Listar eventos",
+      "description": "Declara una acción de lectura de eventos de calendario.",
+      "method": "GET",
+      "path": "/v1/events",
+      "risk": "read"
+    }
+  ],
+  "entrypoint": {
+    "type": "declarative",
+    "path": "instructions.md"
+  }
+}
