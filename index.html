@@ -38,12 +38,12 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
   <button class="choice" data-open="skills"><span class="symbol">✦</span><strong>Implementar Skill</strong><small>Instrucciones y capacidades especializadas para Katia.</small><span class="arrow">Explorar Skills →</span></button>
   <button class="choice" data-open="plugins"><span class="symbol">⌘</span><strong>Implementar Plugin</strong><small>Integraciones con servicios y herramientas externas.</small><span class="arrow">Explorar Plugins →</span></button>
  </div>
- <div class="notice show">Esta versión es una demostración independiente. Las instalaciones se simulan localmente y todavía no modifican Katia AI.</div>
+ <div class="notice show">Katia Extensions ya registra las instalaciones de Plugins por dispositivo. La conexión con la interfaz principal de Katia se activa en una fase independiente.</div>
 </section>
 
 <section id="skills" class="view">
  <button class="back" data-home>← Volver al centro</button>
- <div class="eyebrow">Catálogo</div><h1>Skills</h1><p class="muted">El catálogo muestra únicamente Skills aprobadas. Las marcas de instalación de esta versión siguen siendo demostrativas y no conectan Katia AI.</p>
+ <div class="eyebrow">Catálogo</div><h1>Skills</h1><p class="muted">El catálogo muestra únicamente Skills aprobadas. Las instalaciones de Skills continúan usando el servicio seguro de Katia.</p>
  <div class="toolbar"><input id="search" class="field search" type="search" placeholder="Buscar una Skill..." aria-label="Buscar una Skill"><button class="btn" id="installedOnly">Instaladas</button></div>
  <div class="filters" id="filters"><button class="filter active" data-filter="Todas">Todas</button><button class="filter" data-filter="Productividad">Productividad</button><button class="filter" data-filter="Desarrollo">Desarrollo</button><button class="filter" data-filter="Creatividad">Creatividad</button></div>
  <div class="toolbar"><button class="btn primary" id="openGithubImport">＋ Importar desde GitHub</button></div><div id="skillCards" class="cards"></div>
@@ -71,11 +71,11 @@ footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:30px}
 
 <section id="plugins" class="view">
  <button class="back" data-home>← Volver al centro</button><div class="eyebrow">Catálogo independiente</div><h1>Plugins</h1>
- <p class="muted">Integraciones declarativas con servicios externos. Solo se muestran Plugins aprobados; esta versión no ejecuta acciones ni guarda credenciales.</p>
+ <p class="muted">Integraciones declarativas. Solo se muestran Plugins aprobados; la instalación se guarda por dispositivo, pero esta versión no ejecuta acciones externas ni guarda credenciales.</p>
  <div class="toolbar"><input id="pluginSearch" class="field search" type="search" placeholder="Buscar un Plugin..." aria-label="Buscar un Plugin"><button class="btn primary" id="openPluginImport">＋ Importar Plugin desde GitHub</button></div>
  <div id="pluginCards" class="cards"></div>
  <div id="pluginNotice" class="notice" role="status" aria-live="polite"></div>
- <p class="meta">Todos los Plugins son gratuitos. Las marcas de instalación son simulaciones locales.</p>
+ <p class="meta">Todos los Plugins son gratuitos. La instalación, activación y desinstalación se guardan en el servidor por dispositivo.</p>
 </section>
 
 <section id="pluginImport" class="view">
