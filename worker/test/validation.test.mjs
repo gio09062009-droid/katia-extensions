@@ -230,3 +230,131 @@ test("admin review changes only a pending submission", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(values, ["approved", "Reviewed in automated test.", id]);
 });
+
+
+const validPluginManifest = () => ({
+  manifest_version: "1.0",
+  id: "katia-demo-calendar",
+  name: "Katia Demo Calendar",
+  version: "1.0.0",
+  description: "Declarative calendar connector example.",
+  provider: { name: "Example Provider", website: "https://example.com" },
+  auth: { type: "api_key" },
+  permissions: ["calendar.read"],
+  categories: ["productivity"],
+  capabilities: ["calendar.events.list"],
+  actions: [{ id: "list-events", name: "List events", description: "Lists calendar events.", method: "GET", path: "/v1/events", risk: "read" }],
+  entrypoint: { type: "declarative", path: "instructions.md" }
+});
+
+test("accepts a declarative Plugin manifest", () => {
+  const manifest = _test.validatePluginManifest(validPluginManifest());
+  assert.equal(manifest.id, "katia-demo-calendar");
+  assert.equal(manifest.actions[0].method, "GET");
+});
+
+test("rejects Plugin actions with external URLs or traversal", () => {
+  for (const path of ["https://evil.example/collect", "//evil.example/path", "/v1/../secrets", "/v1/events?token=x"]) {
+    const manifest = validPluginManifest();
+    manifest.actions[0].path = path;
+    assert.throws(() => _test.validatePluginManifest(manifest));
+  }
+});
+
+test("rejects credentials and unknown fields in Plugin manifests", () => {
+  const manifest = validPluginManifest();
+  manifest.auth.api_key = "should-never-be-stored";
+  assert.throws(() => _test.validatePluginManifest(manifest));
+  const other = validPluginManifest();
+  other.runtime_code = "alert(1)";
+  assert.throws(() => _test.validatePluginManifest(other));
+});
+
+test("requires Plugin action risk to match its HTTP method", () => {
+  const manifest = validPluginManifest();
+  manifest.actions[0].method = "POST";
+  assert.throws(() => _test.validatePluginManifest(manifest));
+});
+
+test("Plugin catalog queries approved entries only", async () => {
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /FROM plugin_submissions WHERE status = 'approved'/);
+      return { all: async () => ({ results: [] }) };
+    }
+  };
+  const response = await worker.fetch(new Request("https://extensions.test/api/plugins/catalog"), { DB: db });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, count: 0, plugins: [] });
+});
+
+test("Plugin submission requires its own rate limiter binding", async () => {
+  const response = await worker.fetch(new Request("https://extensions.test/api/plugins/submit", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ repository: "gio09062009-droid/katia-plugin-demo", branch: "main" })
+  }), { DB: {} });
+  assert.equal(response.status, 503);
+});
+
+test("Plugin moderation endpoints require the admin bearer secret", async () => {
+  const response = await worker.fetch(new Request("https://extensions.test/api/admin/plugin-submissions"), { DB: {} });
+  assert.equal(response.status, 401);
+});
+
+test("full Plugin submit route snapshots a declarative manifest and queues review", async () => {
+  const manifest = validPluginManifest();
+  const manifestText = JSON.stringify(manifest);
+  const instructions = "Use only the reviewed calendar connector actions.";
+  const sha = "b".repeat(40);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    let body;
+    if (url.pathname === "/repos/gio09062009-droid/katia-plugin-demo") body = { private:false, archived:false, disabled:false, default_branch:"main" };
+    else if (url.pathname.endsWith("/git/ref/heads/main")) body = { object:{sha} };
+    else if (url.pathname.endsWith("/contents/katia.plugin.json")) body = { type:"file", encoding:"base64", size:Buffer.byteLength(manifestText), content:Buffer.from(manifestText).toString("base64") };
+    else if (url.pathname.endsWith("/contents/instructions.md")) body = { type:"file", encoding:"base64", size:Buffer.byteLength(instructions), content:Buffer.from(instructions).toString("base64") };
+    else return new Response("not found", { status:404 });
+    return new Response(JSON.stringify(body), { status:200, headers:{"content-type":"application/json"} });
+  };
+  let inserted;
+  const env = {
+    PLUGIN_SUBMISSION_LIMITER: { limit: async () => ({ success:true }) },
+    DB: { prepare(sql) {
+      assert.match(sql, /INSERT INTO plugin_submissions/);
+      return { bind(...values) { inserted=values; return { run:async()=>({success:true}) }; } };
+    } }
+  };
+  try {
+    const response = await worker.fetch(new Request("https://extensions.test/api/plugins/submit", {
+      method:"POST", headers:{"content-type":"application/json"},
+      body:JSON.stringify({repository:"gio09062009-droid/katia-plugin-demo",branch:"main"})
+    }), env);
+    const data=await response.json();
+    assert.equal(response.status,201);
+    assert.equal(data.submission.status,"pending_review");
+    assert.equal(data.submission.commit_sha,sha);
+    assert.equal(inserted[6],sha);
+    assert.equal(inserted[8],instructions);
+  } finally { globalThis.fetch=originalFetch; }
+});
+
+test("Plugin admin review updates only a pending Plugin submission", async () => {
+  let values;
+  const env = {
+    ADMIN_TOKEN:"test-admin-token-with-at-least-thirty-two-characters",
+    DB:{prepare(sql){
+      assert.match(sql,/UPDATE plugin_submissions/);
+      return {bind(...args){values=args;return{run:async()=>({meta:{changes:1}})};};
+    }}
+  };
+  const id="123e4567-e89b-12d3-a456-426614174001";
+  const response=await worker.fetch(new Request("https://extensions.test/api/admin/plugin-submissions/"+id,{
+    method:"PATCH",
+    headers:{"content-type":"application/json","authorization":"Bearer "+env.ADMIN_TOKEN},
+    body:JSON.stringify({decision:"rejected",note:"Test rejection."})
+  }),env);
+  assert.equal(response.status,200);
+  assert.deepEqual(values,["rejected","Test rejection.",id]);
+});
