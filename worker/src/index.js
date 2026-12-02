@@ -393,7 +393,133 @@ async function adminPluginReview(request, env, id) {
   return json({ ok:true, id, status:body.decision });
 }
 
-export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot };
+
+function pluginB64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+function pluginB64UrlDecode(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{40,2048}$/.test(value)) throw new Error("Prueba de dispositivo inválida.");
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(base64);
+  return Uint8Array.from(binary, ch => ch.charCodeAt(0));
+}
+function pluginCanonicalize(value) {
+  if (Array.isArray(value)) return value.map(pluginCanonicalize);
+  if (value && typeof value === "object") {
+    const result = {};
+    for (const key of Object.keys(value).sort()) result[key] = pluginCanonicalize(value[key]);
+    return result;
+  }
+  return value;
+}
+async function pluginContextHash(path, payload) {
+  const canonical = JSON.stringify({ method: "POST", path, payload: pluginCanonicalize(payload) });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function pluginIdentityChallenge(request, env) {
+  if (!env.DB || !env.PLUGIN_SUBMISSION_LIMITER) return json({ ok:false, error:"El registro de Plugins no está disponible." },503);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const limit=await env.PLUGIN_SUBMISSION_LIMITER.limit({key:"plugin-identity:"+ip});
+  if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
+  let body;
+  try{body=await readJsonLimited(request,4096);}catch{return json({ok:false,error:"JSON inválido."},400);}
+  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall"];
+  if(!body||typeof body.publicKeySpki!=="string"||body.publicKeySpki.length>1024||
+     !allowed.includes(body.targetPath)||!body.payload||typeof body.payload!=="object"||Array.isArray(body.payload)) {
+    return json({ok:false,error:"La identidad o acción solicitada no es válida."},400);
+  }
+  try {
+    const spki=pluginB64UrlDecode(body.publicKeySpki);
+    await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    const contextHash=await pluginContextHash(body.targetPath,body.payload);
+    const challengeId=crypto.randomUUID();
+    const expiresAt=Math.floor(Date.now()/1000)+120;
+    const message=JSON.stringify({iss:"katia-extensions",aud:"katia-plugins",challengeId,contextHash,expiresAt});
+    await env.DB.prepare("DELETE FROM plugin_device_challenges WHERE expires_at < ? OR used_at IS NOT NULL").bind(Math.floor(Date.now()/1000)-300).run();
+    await env.DB.prepare("INSERT INTO plugin_device_challenges (challenge_id,public_key_spki,context_hash,message,expires_at) VALUES (?,?,?,?,?)")
+      .bind(challengeId,body.publicKeySpki,contextHash,message,expiresAt).run();
+    return json({ok:true,challengeId,message,expiresAt});
+  } catch {
+    return json({ok:false,error:"No se pudo crear la prueba segura del dispositivo."},400);
+  }
+}
+async function verifyPluginDevice(env, path, payload) {
+  const proof=payload?.deviceProof;
+  if(!proof||typeof proof!=="object"||typeof proof.challengeId!=="string"||
+     typeof proof.publicKeySpki!=="string"||typeof proof.signature!=="string") {
+    return {error:"Falta una prueba válida del dispositivo.",status:401};
+  }
+  try {
+    const contextHash=await pluginContextHash(path,payload);
+    const row=await env.DB.prepare("SELECT challenge_id,public_key_spki,context_hash,message,expires_at,used_at FROM plugin_device_challenges WHERE challenge_id=?")
+      .bind(proof.challengeId).first();
+    const now=Math.floor(Date.now()/1000);
+    if(!row||row.used_at!==null||row.expires_at<now||row.public_key_spki!==proof.publicKeySpki||row.context_hash!==contextHash) {
+      return {error:"La autorización del dispositivo venció o no coincide con esta acción.",status:401};
+    }
+    const key=await crypto.subtle.importKey("spki",pluginB64UrlDecode(proof.publicKeySpki),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    const valid=await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,pluginB64UrlDecode(proof.signature),new TextEncoder().encode(row.message));
+    if(!valid)return {error:"La firma del dispositivo no es válida.",status:401};
+    const consumed=await env.DB.prepare("UPDATE plugin_device_challenges SET used_at=? WHERE challenge_id=? AND used_at IS NULL AND expires_at>=?")
+      .bind(now,proof.challengeId,now).run();
+    if(!consumed.meta||consumed.meta.changes!==1)return {error:"La autorización ya fue utilizada.",status:401};
+    const digest=await crypto.subtle.digest("SHA-256",pluginB64UrlDecode(proof.publicKeySpki));
+    return {deviceId:"device:"+pluginB64UrlEncode(new Uint8Array(digest))};
+  } catch {
+    return {error:"No se pudo verificar la identidad del dispositivo.",status:401};
+  }
+}
+async function handlePluginInstallRoute(request,env,path) {
+  if(!env.DB||!env.PLUGIN_SUBMISSION_LIMITER)return json({ok:false,error:"El servicio de instalación no está configurado."},503);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const limit=await env.PLUGIN_SUBMISSION_LIMITER.limit({key:"plugin-install:"+ip});
+  if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
+  let body;
+  try{body=await readJsonLimited(request,8192);}catch(e){return json({ok:false,error:e.message==="La solicitud es demasiado grande."?e.message:"JSON inválido."},e.message==="La solicitud es demasiado grande."?413:400);}
+  if(!body||typeof body!=="object"||Array.isArray(body))return json({ok:false,error:"Solicitud inválida."},400);
+  const forwarded={...body};delete forwarded.deviceProof;
+  const auth=await verifyPluginDevice(env,path,forwarded);
+  if(auth.error)return json({ok:false,error:auth.error},auth.status);
+  if(path==="/api/plugins/installed"){
+    const rows=await env.DB.prepare(
+      "SELECT i.plugin_id,i.plugin_version,i.repository,i.commit_sha,i.granted_permissions_json,i.status,i.installed_at,i.updated_at,s.manifest_json FROM plugin_installs i JOIN plugin_submissions s ON s.plugin_id=i.plugin_id AND s.plugin_version=i.plugin_version AND s.commit_sha=i.commit_sha AND s.status='approved' WHERE i.device_id=? ORDER BY i.installed_at DESC"
+    ).bind(auth.deviceId).all();
+    return json({ok:true,plugins:rows.results.map(r=>({pluginId:r.plugin_id,version:r.plugin_version,repository:r.repository,commitSha:r.commit_sha,grantedPermissions:JSON.parse(r.granted_permissions_json),status:r.status,installedAt:r.installed_at,updatedAt:r.updated_at,manifest:JSON.parse(r.manifest_json)}))});
+  }
+  if(path==="/api/plugins/install"){
+    if(body.approved!==true||typeof body.pluginId!=="string"||typeof body.version!=="string"||!Array.isArray(body.grantedPermissions))return json({ok:false,error:"La instalación requiere aprobación y permisos explícitos."},400);
+    const row=await env.DB.prepare("SELECT repository,commit_sha,manifest_json FROM plugin_submissions WHERE plugin_id=? AND plugin_version=? AND status='approved' ORDER BY reviewed_at DESC LIMIT 1")
+      .bind(body.pluginId,body.version).first();
+    if(!row)return json({ok:false,error:"El Plugin no está publicado o ya no está aprobado."},404);
+    const manifest=JSON.parse(row.manifest_json);
+    const requested=Array.isArray(manifest.permissions)?manifest.permissions:[];
+    if(body.grantedPermissions.some(p=>typeof p!=="string"||!requested.includes(p)))return json({ok:false,error:"Se intentó conceder un permiso no solicitado por el Plugin."},400);
+    const result=await env.DB.prepare(
+      "INSERT INTO plugin_installs (device_id,plugin_id,plugin_version,repository,commit_sha,granted_permissions_json,status) VALUES (?,?,?,?,?,?,'disabled') ON CONFLICT(device_id,plugin_id) DO UPDATE SET plugin_version=excluded.plugin_version,repository=excluded.repository,commit_sha=excluded.commit_sha,granted_permissions_json=excluded.granted_permissions_json,status='disabled',updated_at=datetime('now')"
+    ).bind(auth.deviceId,body.pluginId,body.version,row.repository,row.commit_sha,JSON.stringify(body.grantedPermissions)).run();
+    if(!result.success)return json({ok:false,error:"No se pudo guardar la instalación."},500);
+    return json({ok:true,pluginId:body.pluginId,version:body.version,status:"disabled",message:"Plugin instalado y desactivado hasta que el usuario lo active."},201);
+  }
+  if(path==="/api/plugins/status"){
+    if(typeof body.pluginId!=="string"||!["enabled","disabled"].includes(body.status))return json({ok:false,error:"Estado de Plugin inválido."},400);
+    const result=await env.DB.prepare("UPDATE plugin_installs SET status=?,updated_at=datetime('now') WHERE device_id=? AND plugin_id=?")
+      .bind(body.status,auth.deviceId,body.pluginId).run();
+    if(!result.meta||result.meta.changes!==1)return json({ok:false,error:"El Plugin no está instalado en este dispositivo."},404);
+    return json({ok:true,pluginId:body.pluginId,status:body.status});
+  }
+  if(path==="/api/plugins/uninstall"){
+    if(typeof body.pluginId!=="string")return json({ok:false,error:"ID de Plugin inválido."},400);
+    const result=await env.DB.prepare("DELETE FROM plugin_installs WHERE device_id=? AND plugin_id=?").bind(auth.deviceId,body.pluginId).run();
+    if(!result.meta||result.meta.changes!==1)return json({ok:false,error:"El Plugin no está instalado en este dispositivo."},404);
+    return json({ok:true,pluginId:body.pluginId,uninstalled:true});
+  }
+  return json({ok:false,error:"Ruta de instalación no encontrada."},404);
+}
+
+export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize };
 
 export default {
   async fetch(request, env) {
@@ -402,7 +528,7 @@ export default {
     const url = new URL(request.url);
     let response;
     if (url.pathname === "/health" && request.method === "GET") {
-      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.2.0" });
+      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.0" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
@@ -411,6 +537,10 @@ export default {
       response = await submitPlugin(request, env);
     } else if (url.pathname === "/api/plugins/catalog" && request.method === "GET") {
       response = await publicPluginCatalog(env);
+    } else if (url.pathname === "/api/plugins/identity/challenge" && request.method === "POST") {
+      response = await pluginIdentityChallenge(request, env);
+    } else if (["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall"].includes(url.pathname) && request.method === "POST") {
+      response = await handlePluginInstallRoute(request, env, url.pathname);
     } else if (url.pathname === "/api/admin/submissions" && request.method === "GET") {
       response = await adminList(request, env);
     } else if (url.pathname === "/api/admin/plugin-submissions" && request.method === "GET") {
