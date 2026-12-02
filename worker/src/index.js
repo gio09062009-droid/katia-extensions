@@ -78,39 +78,92 @@ function decodeBase64Utf8(value) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-async function githubJson(path) {
-  const response = await fetch(GITHUB_API + path, {
-    headers: { "accept": "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "Katia-Extensions-Registry" }
+async function readResponseText(response, maxBytes, label) {
+  const length = Number(response.headers.get("content-length") || 0);
+  if (length > maxBytes) throw new Error(label + " supera el límite permitido.");
+  const reader = response.body && response.body.getReader();
+  if (!reader) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error(label + " supera el límite permitido.");
+    return text;
+  }
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error(label + " supera el límite permitido.");
+    }
+    chunks.push(part.value);
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder("utf-8", { fatal: true }).decode(merged);
+}
+
+async function githubText(url, maxBytes, label) {
+  const response = await fetch(url, {
+    headers: { "accept": "application/atom+xml,text/html,text/plain", "user-agent": "Katia-Extensions-Registry" }
   });
-  if (response.status === 404) throw new Error("No se encontró el repositorio, la rama o el archivo solicitado.");
-  if (response.status === 403 || response.status === 429) throw new Error("GitHub limitó temporalmente las consultas. Intentá más tarde.");
-  if (!response.ok) throw new Error("GitHub respondió con HTTP " + response.status + ".");
-  return response.json();
+  if (response.status === 404) throw new Error(label + " no encontrado en GitHub.");
+  if (response.status === 403 || response.status === 429) throw new Error("GitHub limitó temporalmente la consulta pública. Intentá más tarde.");
+  if (!response.ok) throw new Error("GitHub respondió con HTTP " + response.status + " al consultar " + label + ".");
+  return readResponseText(response, maxBytes, label);
+}
+
+async function githubRepositoryMetadata(owner, repo) {
+  const html = await githubText("https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo), 2 * 1024 * 1024, "Repositorio");
+  const lower = html.toLowerCase();
+  if (lower.includes("this repository was archived by the owner") || lower.includes("data-archived=\"true\"")) {
+    throw new Error("El repositorio está archivado y no se puede enviar.");
+  }
+  const patterns = [
+    /name=["']octolytics-dimension-repository_default_branch["'][^>]*content=["']([^"']+)["']/i,
+    /content=["']([^"']+)["'][^>]*name=["']octolytics-dimension-repository_default_branch["']/i,
+    /"defaultBranch"\s*:\s*"([^"]+)"/i
+  ];
+  let defaultBranch = "";
+  for (const pattern of patterns) {
+    const match = pattern.exec(html);
+    if (match) { defaultBranch = match[1]; break; }
+  }
+  return { default_branch: defaultBranch };
+}
+
+async function resolveGitHubCommit(owner, repo, branch) {
+  const encodedBranch = branch.split("/").map(encodeURIComponent).join("/");
+  const feedUrl = "https://github.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/commits/" + encodedBranch + ".atom";
+  const feed = await githubText(feedUrl, 512 * 1024, "Rama");
+  const match = /Grit::Commit\/([a-f0-9]{40})/i.exec(feed);
+  if (!match) throw new Error("No se pudo resolver la rama a un commit SHA válido.");
+  return match[1];
 }
 
 async function readGitHubFile(owner, repo, commitSha, filePath, maxBytes) {
   const segments = filePath.split("/");
   if (segments.some(part => !part || part === "." || part === ".." || part.includes("\\"))) throw new Error("Ruta de archivo no permitida.");
   const encodedPath = segments.map(encodeURIComponent).join("/");
-  const file = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/contents/" + encodedPath + "?ref=" + encodeURIComponent(commitSha));
-  if (file.type !== "file" || file.encoding !== "base64" || typeof file.content !== "string") throw new Error(filePath + " no es un archivo de texto normal.");
-  if (typeof file.size !== "number" || file.size < 1 || file.size > maxBytes) throw new Error(filePath + " está vacío o supera el límite permitido.");
-  const text = decodeBase64Utf8(file.content);
-  if (new TextEncoder().encode(text).byteLength > maxBytes) throw new Error(filePath + " supera el límite permitido.");
+  const url = "https://raw.githubusercontent.com/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/" + commitSha + "/" + encodedPath;
+  const response = await fetch(url, { headers: { "accept": "text/plain", "user-agent": "Katia-Extensions-Registry" } });
+  if (response.status === 404) throw new Error(filePath + " no existe en el commit indicado o el repositorio no es público.");
+  if (response.status === 403 || response.status === 429) throw new Error("GitHub limitó temporalmente la descarga de archivos. Intentá más tarde.");
+  if (!response.ok) throw new Error("No se pudo leer " + filePath + " desde GitHub (HTTP " + response.status + ").");
+  const text = await readResponseText(response, maxBytes, filePath);
+  if (!text.trim()) throw new Error(filePath + " está vacío.");
   return text;
 }
 
 async function loadSkillSnapshot(repository, branchInput) {
   const { owner, repo } = parseRepository(repository);
   const branch = validateBranch(branchInput);
-  const metadata = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo));
-  if (metadata.private || metadata.archived || metadata.disabled) throw new Error("El repositorio debe ser público, activo y no archivado.");
+  const metadata = await githubRepositoryMetadata(owner, repo);
   const selectedBranch = branch || metadata.default_branch;
-  if (!selectedBranch) throw new Error("No se pudo determinar la rama del repositorio.");
-  const refPath = selectedBranch.split("/").map(encodeURIComponent).join("/");
-  const ref = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + refPath);
-  const commitSha = ref.object && ref.object.sha;
-  if (typeof commitSha !== "string" || !/^[a-f0-9]{40}$/i.test(commitSha)) throw new Error("GitHub no devolvió un commit válido.");
+  if (!selectedBranch) throw new Error("No se pudo determinar la rama predeterminada. Especificá una rama.");
+  const commitSha = await resolveGitHubCommit(owner, repo, selectedBranch);
   const manifestText = await readGitHubFile(owner, repo, commitSha, "katia.skill.json", MAX_MANIFEST_BYTES);
   let manifest;
   try { manifest = JSON.parse(manifestText); } catch { throw new Error("katia.skill.json no contiene JSON válido."); }
@@ -273,14 +326,10 @@ function validatePluginManifest(m) {
 async function loadPluginSnapshot(repository, branchInput) {
   const { owner, repo } = parseRepository(repository);
   const branch = validateBranch(branchInput);
-  const meta = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo));
-  if (meta.private || meta.archived || meta.disabled) throw new Error("El repositorio debe ser público, activo y no archivado.");
+  const meta = await githubRepositoryMetadata(owner, repo);
   const selected = branch || meta.default_branch;
-  if (!selected) throw new Error("No se pudo determinar la rama del repositorio.");
-  const refPath = selected.split("/").map(encodeURIComponent).join("/");
-  const ref = await githubJson("/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo) + "/git/ref/heads/" + refPath);
-  const sha = ref.object && ref.object.sha;
-  if (typeof sha !== "string" || !/^[a-f0-9]{40}$/i.test(sha)) throw new Error("GitHub no devolvió un commit válido.");
+  if (!selected) throw new Error("No se pudo determinar la rama predeterminada. Especificá una rama.");
+  const sha = await resolveGitHubCommit(owner, repo, selected);
   const raw = await readGitHubFile(owner, repo, sha, "katia.plugin.json", MAX_MANIFEST_BYTES);
   let manifest;
   try { manifest = JSON.parse(raw); } catch { throw new Error("katia.plugin.json no contiene JSON válido."); }
@@ -336,7 +385,7 @@ async function adminPluginReview(request, env, id) {
   return json({ ok:true, id, status:body.decision });
 }
 
-export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, loadPluginSnapshot };
+export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot };
 
 export default {
   async fetch(request, env) {
