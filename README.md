@@ -1,57 +1,70 @@
 # Katia Extensions
 
-Espacio de desarrollo independiente para reunir **Skills** y **Plugins** de Katia en una sola interfaz.
+Espacio independiente para reunir **Skills** y **Plugins** de Katia desde una sola interfaz.
 
-## Estado actual
+## Sitio
 
-- [x] Repositorio independiente.
-- [x] Pantalla inicial adaptable a móviles.
-- [x] Entradas separadas para Skills y Plugins.
-- [x] Catálogo inicial de Skills con búsqueda y categorías.
-- [x] Ficha de detalles y funciones de demostración para instalar/desinstalar.
-- [x] Análisis preliminar de Skills desde repositorios públicos de GitHub (solo lectura; sin instalación ni ejecución).
-- [x] API independiente de Skills desplegada y verificada en Cloudflare.
-- [x] Base D1 nueva creada y migración aplicada.
-- [ ] Conectar el formulario de envío y el catálogo del frontend a la API.
-- [ ] Catálogo y motor de Plugins.
-- [ ] Integración futura con Katia AI.
+- Web: https://gio09062009-droid.github.io/katia-extensions/
+- API de Skills: https://katia-extensions-skills-api.gio09062009.workers.dev/
 
-## Backend desplegado
+## Estado real
 
-- Worker: [katia-extensions-skills-api](https://katia-extensions-skills-api.gio09062009.workers.dev/)
-- Health: [GET /health](https://katia-extensions-skills-api.gio09062009.workers.dev/health)
-- Catálogo: [GET /api/skills/catalog](https://katia-extensions-skills-api.gio09062009.workers.dev/api/skills/catalog)
-- D1: `katia-extensions-skills` (base independiente).
-- Seguridad: binding de límite de envíos y secreto privado `ADMIN_TOKEN`.
+- [x] Repositorio separado de Katia AI.
+- [x] Interfaz móvil con dos accesos: **Implementar Skill** y **Implementar Plugin**.
+- [x] GitHub Pages configurado para publicar `main` desde la raíz.
+- [x] API independiente de Skills desplegada en Cloudflare.
+- [x] Base D1 independiente y migración aplicada.
+- [x] Formulario conectado para enviar Skills a revisión.
+- [x] Catálogo conectado: solo muestra Skills aprobadas.
+- [x] CI para sintaxis del frontend y Worker, pruebas unitarias y verificaciones de integración.
+- [ ] Publicación inicial de GitHub Pages y prueba de navegador pendientes de confirmación.
+- [ ] Panel privado de moderación para aprobar/rechazar envíos.
+- [ ] Instalación real y sincronización de Skills con Katia AI.
+- [ ] Motor de Plugins separado.
+- [ ] Integración con Katia AI, siempre en una fase posterior y con autorización propia.
 
-Verificaciones en vivo realizadas:
-- `GET /health` → HTTP 200.
-- `GET /api/skills/catalog` → HTTP 200; catálogo vacío inicialmente.
-- `GET /api/admin/submissions` sin credenciales → HTTP 401, como corresponde.
+## Flujo actual de Skills
 
-El backend está desplegado, pero **el frontend todavía no está conectado**. No se envió ninguna Skill de prueba ni se creó una publicación automáticamente.
+1. Desde **Implementar Skill**, se ingresa un repositorio público y una rama de GitHub.
+2. La interfaz hace un análisis preliminar del manifiesto `katia.skill.json` y de las instrucciones declarativas.
+3. Al pulsar **Enviar a revisión**, la API vuelve a validar el repositorio y resuelve la rama a un commit SHA inmutable.
+4. La API guarda una copia del manifiesto y las instrucciones en D1 con estado `pending_review`.
+5. El catálogo público devuelve exclusivamente las Skills con estado `approved`.
 
-## Probar el prototipo
+El envío no publica automáticamente una Skill. La aprobación es una decisión administrativa y no instala ni ejecuta contenido en Katia.
 
-Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de demostración, abrir sus detalles y probar los botones de instalar/desinstalar (simulados). En **Importar desde GitHub**, probá `gio09062009-droid/katia-skill-demo` con la rama `main` para analizar el manifiesto y las instrucciones.
+## Backend independiente
 
-**Importante:** las instalaciones del catálogo siguen siendo una simulación local. El análisis de GitHub consulta solo repositorios públicos y lee `katia.skill.json` más el archivo declarativo indicado en el manifiesto. No ejecuta código, no instala la Skill real, no aprueba publicaciones y no se conecta con Katia AI. El informe es preliminar y no sustituye una auditoría de seguridad. Hay límites de tamaño para los archivos analizados.
+- Worker: `katia-extensions-skills-api`.
+- D1: `katia-extensions-skills`.
+- Rutas: `GET /health`, `POST /api/skills/submit`, `GET /api/skills/catalog`, `GET /api/admin/submissions`, `PATCH /api/admin/submissions/{id}`.
+- Seguridad: secreto administrativo en Cloudflare, límite de envíos y punto de entrada declarativo Markdown/texto.
+- Documentación: [worker/README.md](worker/README.md).
 
-## Principios del proyecto
+## Límites actuales
 
-1. No modificar la producción de Katia AI durante el desarrollo.
-2. Mantener separados los motores y formatos de Skills y Plugins.
-3. Compartir la interfaz y la administración cuando corresponda.
-4. Revisar y aprobar las publicaciones antes de que aparezcan en el catálogo.
-5. Mantener los plugins gratuitos.
-6. Aplicar permisos mínimos y revisar la seguridad antes de habilitar ejecuciones.
+- El catálogo solo presenta publicaciones aprobadas.
+- Las marcas de instalar/desinstalar en la interfaz siguen siendo **simulaciones locales**. No descargan, ejecutan ni conectan una Skill a Katia AI.
+- El panel privado de moderación todavía no existe; las rutas de administración están protegidas por secreto y no se exponen al navegador.
+- El motor de Plugins todavía no está implementado.
+- No se han modificado `katia-braine`, `katia-skills`, la D1 antigua ni el sitio de producción de Katia AI.
 
-## Backend independiente de Skills
+## Desarrollo y pruebas
 
-El Worker y la migración D1 están en `worker/`. El backend permite registrar una versión fijada a un commit de GitHub, conservar una instantánea, revisar envíos de forma privada y publicar en el catálogo solo lo aprobado. Requiere los recursos independientes de Cloudflare ya creados y desplegados. Consultá `worker/README.md` para rutas, configuración, límites y pruebas.
+Backend con Node.js 22:
 
-## Próximos pasos
+```sh
+cd worker
+npm test
+```
 
-1. Conectar el formulario de envío y el catálogo del frontend al backend, después de revisar el flujo completo.
-2. Diseñar el motor de Plugins por separado, con manifiesto, permisos revocables y aislamiento.
-3. Implementar instalación real de Skills e integración con Katia AI solo después de superar revisiones y pruebas de seguridad, y con autorización específica.
+GitHub Actions valida la sintaxis del JavaScript incrustado en `index.html`, la sintaxis del Worker y las pruebas del backend.
+
+## Principios
+
+1. Mantener este proyecto y sus recursos separados de Katia AI.
+2. Skills y Plugins usan motores, formatos y permisos distintos.
+3. Cualquier publicación pasa por revisión humana.
+4. Todos los Plugins serán gratuitos.
+5. No ejecutar código externo en el navegador ni dentro de Katia.
+6. No habilitar instalación real ni integración con Katia AI sin una revisión de seguridad y autorización específica.
