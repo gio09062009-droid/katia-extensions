@@ -84,7 +84,7 @@ Enviar el mismo cuerpo a `POST /api/skills/submit`.
 
 Plugin: enviar el mismo cuerpo a `POST /api/plugins/submit`. La API busca `katia.plugin.json` en la raíz del repositorio y descarga el punto de entrada indicado.
 
-La rama se resuelve a un commit SHA antes de leer los archivos. La API vuelve a validar todo; el análisis del navegador no se considera una validación autoritativa.
+La rama se resuelve desde el feed público Atom de GitHub a un commit SHA antes de leer los archivos. Los archivos se descargan desde `raw.githubusercontent.com` usando ese SHA, de modo que el contenido queda fijado y el Worker no depende de las cuotas anónimas de la API REST. La API vuelve a validar todo; el análisis del navegador no se considera una validación autoritativa.
 
 ## Moderación
 
