@@ -446,3 +446,22 @@ test("binds device authorization hashes to the exact action and payload", async 
   assert.notEqual(first, changed);
   assert.match(first, /^[a-f0-9]{64}$/);
 });
+
+
+test("public Plugin API preflights allow cross-origin clients without credentials", async () => {
+  const response = await worker.fetch(new Request("https://extensions.test/api/plugins/catalog", {
+    method: "OPTIONS",
+    headers: { Origin: "https://example-client.test" }
+  }), {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+});
+
+test("admin API preflights remain restricted to the official GitHub Pages origin", async () => {
+  const response = await worker.fetch(new Request("https://extensions.test/api/admin/plugin-submissions", {
+    method: "OPTIONS",
+    headers: { Origin: "https://example-client.test" }
+  }), {});
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), null);
+});
