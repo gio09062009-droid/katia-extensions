@@ -29,6 +29,9 @@ Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de de
 5. Mantener los plugins gratuitos.
 6. Aplicar permisos mínimos y revisar la seguridad antes de habilitar ejecuciones.
 
-## Próximo paso
+## Próximos pasos
 
-Diseñar la importación real de Skills desde GitHub: validar el repositorio y sus archivos, revisar el manifiesto y mostrar un informe antes de permitir cualquier instalación. No ejecutar código importado.
+1. Completar un backend independiente para validar paquetes del lado servidor y registrar envíos para revisión humana.
+2. Diseñar el motor de Plugins por separado, con manifiesto, permisos revocables y aislamiento.
+3. Implementar instalación real de Skills solo después de superar las revisiones y pruebas de seguridad.
+4. Integrar con Katia AI en una etapa posterior, con autorización específica y sin tocar la producción durante este prototipo.
