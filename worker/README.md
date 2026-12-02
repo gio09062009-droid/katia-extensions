@@ -2,16 +2,28 @@
 
 Backend independiente para recibir Skills declarativas desde GitHub, guardar una copia inmutable de la versión enviada y ponerla en una cola de revisión humana.
 
-## Estado
+## Estado desplegado
 
-Código preparado; **todavía no desplegado**. No crea recursos ni modifica Workers, D1 o proyectos de Katia AI existentes.
+- Worker: [katia-extensions-skills-api](https://katia-extensions-skills-api.gio09062009.workers.dev/)
+- D1: `katia-extensions-skills` (migración `0001_initial.sql` aplicada).
+- Binding D1: `DB`.
+- Rate Limiting binding: `SUBMISSION_LIMITER` — 8 solicitudes por 60 segundos por IP.
+- Secreto `ADMIN_TOKEN`: configurado como secreto del Worker; su valor no se guarda en el repositorio.
+- CORS: permite el origen `https://gio09062009-droid.github.io`.
+
+Comprobaciones en vivo:
+- `GET /health` → HTTP 200.
+- `GET /api/skills/catalog` → HTTP 200; devuelve catálogo vacío mientras no haya publicaciones aprobadas.
+- `GET /api/admin/submissions` sin token → HTTP 401.
+
+El frontend todavía no está conectado. No se ha enviado ni aprobado ninguna Skill durante estas pruebas. Los Workers existentes de Katia AI (`katia-braine` y `katia-skills`) y la D1 existente no fueron modificados.
 
 ## Arquitectura
 
 - Cloudflare Worker: API HTTP.
 - Cloudflare D1: metadatos, manifiesto, instrucciones y estado de revisión.
 - GitHub API pública: lectura del repositorio y resolución de un commit SHA.
-- Rate Limiting binding: obligatorio para aceptar envíos.
+- Rate Limiting binding: limita los envíos públicos.
 - `ADMIN_TOKEN`: secreto del Worker para las rutas privadas de moderación.
 
 La API guarda el contenido leído desde el commit SHA exacto, no desde una rama que pueda cambiar después. Solo admite manifiestos `katia.skill.json` con punto de entrada declarativo `.md` o `.txt`. No ejecuta código ni instala paquetes.
@@ -56,18 +68,20 @@ Para rechazar, usar `"decision": "rejected"` y explicar el motivo en `note`.
 
 La aprobación hace que la entrada aparezca en el catálogo público; **no instala ni ejecuta la Skill en Katia**.
 
-## Configuración previa al despliegue
+## Configuración y despliegue
 
-1. Crear un Worker nuevo llamado `katia-extensions-skills-api`; no reutilizar `katia-braine` ni `katia-skills`.
+Los recursos independientes ya están creados en Cloudflare. Para reproducir el despliegue en otra cuenta:
+
+1. Crear un Worker nuevo llamado `katia-extensions-skills-api`.
 2. Crear una base D1 nueva llamada `katia-extensions-skills`.
 3. Ejecutar la migración `migrations/0001_initial.sql`.
 4. Configurar el binding D1 con el nombre `DB`.
-5. Configurar un Rate Limiting binding llamado `SUBMISSION_LIMITER` y una política conservadora. Sin este binding, el endpoint de envíos responde `503`.
+5. Configurar un Rate Limiting binding llamado `SUBMISSION_LIMITER`.
 6. Guardar un secreto `ADMIN_TOKEN` de al menos 32 caracteres. No compartirlo ni incluirlo en el frontend.
 7. Configurar `ALLOWED_ORIGINS` con el origen exacto del sitio que vaya a usar esta API.
-8. Revisar CORS, límites y registros; luego probar en un entorno de prueba antes de conectar el frontend.
+8. Probar las rutas antes de conectar el frontend.
 
-`wrangler.example.toml` es una plantilla con un ID de D1 ficticio; no se puede desplegar tal cual. No contiene secretos.
+`wrangler.example.toml` es una plantilla de referencia. No contiene secretos.
 
 ## Límites y seguridad
 
@@ -92,4 +106,3 @@ npm test
 ```
 
 Las pruebas cubren formato de repositorio, rama, manifiesto declarativo, rutas, permisos y comparación del token. El workflow del repositorio también ejecuta comprobaciones de sintaxis y estas pruebas.
-
