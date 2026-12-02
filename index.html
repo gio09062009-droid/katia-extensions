@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100b20">
+  <title>Katia Extensions</title>
+  <style>
+    :root{color-scheme:dark;--bg:#100b20;--panel:#1b1230;--line:#39265b;--purple:#a879ff;--muted:#b9accd;--white:#f8f4ff}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#482174 0,transparent 55%),var(--bg);color:var(--white);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+    main{width:min(760px,100%);margin:auto;padding:32px 20px 48px}
+    header{text-align:center;padding:28px 0 34px}
+    .orb{width:64px;height:64px;margin:0 auto 16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f0dfff,#b57aff 35%,#7135c5 68%,#32105f);box-shadow:0 0 38px #9c55ff66}
+    h1{margin:0;font-size:clamp(28px,7vw,42px);letter-spacing:-1px}
+    .sub{color:var(--muted);margin:10px auto 0;max-width:460px;line-height:1.5}
+    .section-title{font-size:14px;text-transform:uppercase;letter-spacing:1.5px;color:#c8b4e9;margin:0 0 14px}
+    .choices{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .choice{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:190px;padding:22px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(145deg,#24163d,#171027);color:var(--white);cursor:pointer;transition:transform .18s,border-color .18s}
+    .choice:active{transform:scale(.98)}
+    .choice:hover,.choice:focus-visible{border-color:var(--purple);outline:none}
+    .symbol{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#8c55d526;color:#d7baff;font-size:25px;margin-bottom:18px}
+    .choice strong{font-size:19px}
+    .choice small{color:var(--muted);font-size:13px;line-height:1.45;margin-top:8px}
+    .arrow{margin-top:auto;padding-top:16px;color:#c9aaff;font-size:13px}
+    #notice{margin-top:18px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#1b1230;color:var(--muted);line-height:1.5;display:none}
+    footer{text-align:center;color:#8e7da8;font-size:12px;margin-top:34px}
+    @media(max-width:520px){main{padding:22px 16px 36px}.choices{grid-template-columns:1fr}.choice{min-height:155px}.symbol{margin-bottom:12px}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="orb" aria-hidden="true"></div>
+      <h1>Katia Extensions</h1>
+      <p class="sub">Un solo lugar para descubrir, implementar y administrar extensiones de Katia.</p>
+    </header>
+    <section aria-labelledby="choose-title">
+      <h2 class="section-title" id="choose-title">¿Qué querés implementar?</h2>
+      <div class="choices">
+        <button class="choice" type="button" data-kind="skill">
+          <span class="symbol" aria-hidden="true">✦</span>
+          <strong>Implementar Skill</strong>
+          <small>Incorporá instrucciones y capacidades especializadas para Katia.</small>
+          <span class="arrow">Explorar Skills →</span>
+        </button>
+        <button class="choice" type="button" data-kind="plugin">
+          <span class="symbol" aria-hidden="true">⌘</span>
+          <strong>Implementar Plugin</strong>
+          <small>Conectá servicios y herramientas externas mediante integraciones seguras.</small>
+          <span class="arrow">Explorar Plugins →</span>
+        </button>
+      </div>
+      <div id="notice" role="status" aria-live="polite"></div>
+    </section>
+    <footer>Prototipo independiente · No conectado todavía a Katia AI</footer>
+  </main>
+  <script>
+    const notice = document.getElementById('notice');
+    document.querySelectorAll('[data-kind]').forEach(button => {
+      button.addEventListener('click', () => {
+        const kind = button.dataset.kind;
+        notice.textContent = kind === 'skill'
+          ? 'Centro de Skills seleccionado. El catálogo y la instalación se incorporarán en la siguiente etapa.'
+          : 'Centro de Plugins seleccionado. El catálogo y el motor seguro se incorporarán en la siguiente etapa.';
+        notice.style.display = 'block';
+      });
+    });
+  </script>
+</body>
+</html>
