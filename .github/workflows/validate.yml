@@ -38,7 +38,7 @@ jobs:
           if (!html.includes('https://katia-extensions-skills-api.gio09062009.workers.dev')) {
             throw new Error('Frontend is not configured for the independent Skills API.');
           }
-          if (/\\b(eval|new Function)\\s*\\(/.test(html)) throw new Error('Executable dynamic code is not allowed in the frontend.');
+          if (html.includes('eval(') || html.includes('new Function(')) throw new Error('Executable dynamic code is not allowed in the frontend.');
           console.log('HTML structure and API connection checks passed.');
           NODE
           node --check /tmp/katia-extensions.js
