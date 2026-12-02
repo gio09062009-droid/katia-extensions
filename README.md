@@ -10,9 +10,26 @@ Espacio de desarrollo independiente para reunir **Skills** y **Plugins** de Kati
 - [x] Catálogo inicial de Skills con búsqueda y categorías.
 - [x] Ficha de detalles y funciones de demostración para instalar/desinstalar.
 - [x] Análisis preliminar de Skills desde repositorios públicos de GitHub (solo lectura; sin instalación ni ejecución).
+- [x] API independiente de Skills desplegada y verificada en Cloudflare.
+- [x] Base D1 nueva creada y migración aplicada.
+- [ ] Conectar el formulario de envío y el catálogo del frontend a la API.
 - [ ] Catálogo y motor de Plugins.
-- [x] API independiente para recibir Skills y ponerlas en revisión humana (código preparado; aún no desplegado).
 - [ ] Integración futura con Katia AI.
+
+## Backend desplegado
+
+- Worker: [katia-extensions-skills-api](https://katia-extensions-skills-api.gio09062009.workers.dev/)
+- Health: [GET /health](https://katia-extensions-skills-api.gio09062009.workers.dev/health)
+- Catálogo: [GET /api/skills/catalog](https://katia-extensions-skills-api.gio09062009.workers.dev/api/skills/catalog)
+- D1: `katia-extensions-skills` (base independiente).
+- Seguridad: binding de límite de envíos y secreto privado `ADMIN_TOKEN`.
+
+Verificaciones en vivo realizadas:
+- `GET /health` → HTTP 200.
+- `GET /api/skills/catalog` → HTTP 200; catálogo vacío inicialmente.
+- `GET /api/admin/submissions` sin credenciales → HTTP 401, como corresponde.
+
+El backend está desplegado, pero **el frontend todavía no está conectado**. No se envió ninguna Skill de prueba ni se creó una publicación automáticamente.
 
 ## Probar el prototipo
 
@@ -31,11 +48,10 @@ Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de de
 
 ## Backend independiente de Skills
 
-El Worker y la migración D1 están en `worker/`. El backend permite registrar una versión fijada a un commit de GitHub, conservar una instantánea, revisar envíos de forma privada y publicar en el catálogo solo lo aprobado. Requiere un Worker, una D1 y un limitador nuevos; la plantilla de configuración contiene valores ficticios. **El backend todavía no está desplegado ni conectado al sitio.** Consultá `worker/README.md` para rutas, configuración, límites y pruebas.
+El Worker y la migración D1 están en `worker/`. El backend permite registrar una versión fijada a un commit de GitHub, conservar una instantánea, revisar envíos de forma privada y publicar en el catálogo solo lo aprobado. Requiere los recursos independientes de Cloudflare ya creados y desplegados. Consultá `worker/README.md` para rutas, configuración, límites y pruebas.
 
 ## Próximos pasos
 
-1. Crear y configurar los recursos independientes de Cloudflare, con revisión previa de los permisos y costos.
-2. Conectar el formulario de envío y el catálogo del frontend al backend una vez probado.
-3. Diseñar el motor de Plugins por separado, con manifiesto, permisos revocables y aislamiento.
-4. Implementar instalación real de Skills e integración con Katia AI solo después de superar revisiones y pruebas de seguridad, y con autorización específica.
+1. Conectar el formulario de envío y el catálogo del frontend al backend, después de revisar el flujo completo.
+2. Diseñar el motor de Plugins por separado, con manifiesto, permisos revocables y aislamiento.
+3. Implementar instalación real de Skills e integración con Katia AI solo después de superar revisiones y pruebas de seguridad, y con autorización específica.
