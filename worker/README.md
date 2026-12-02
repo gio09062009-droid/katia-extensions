@@ -1,61 +1,98 @@
-# Skills API — Katia Extensions
+# Katia Extensions API v0.2.0
 
-Backend independiente para recibir Skills declarativas desde GitHub, guardar una copia inmutable de la versión enviada y ponerla en una cola de revisión humana.
+API independiente para los motores de **Skills** y **Plugins** de Katia Extensions. Comparte Worker, D1 y autenticación administrativa, pero conserva validadores, rutas, tablas y límites de envío separados.
 
 ## Estado desplegado
 
 - Worker: [katia-extensions-skills-api](https://katia-extensions-skills-api.gio09062009.workers.dev/)
-- D1: `katia-extensions-skills` (migración `0001_initial.sql` aplicada).
+- D1: `katia-extensions-skills`.
 - Binding D1: `DB`.
-- Rate Limiting binding: `SUBMISSION_LIMITER` — 8 solicitudes por 60 segundos por IP.
-- Secreto `ADMIN_TOKEN`: configurado como secreto del Worker; su valor no se guarda en el repositorio.
-- CORS: permite el origen `https://gio09062009-droid.github.io`.
+- Skills rate limit: `SUBMISSION_LIMITER`, 8 solicitudes/60 segundos/IP.
+- Plugins rate limit: `PLUGIN_SUBMISSION_LIMITER`, 8 solicitudes/60 segundos/IP.
+- Secreto `ADMIN_TOKEN`: configurado como secreto del Worker. Su valor no está en el repositorio ni en el frontend.
+- CORS: origen permitido `https://gio09062009-droid.github.io`.
 
-Comprobaciones en vivo:
-- `GET /health` → HTTP 200.
-- `GET /api/skills/catalog` → HTTP 200; devuelve catálogo vacío mientras no haya publicaciones aprobadas.
+## Verificación en vivo
+
+- `GET /health` → HTTP 200, versión 0.2.0.
+- `GET /api/skills/catalog` → HTTP 200, solo Skills aprobadas.
+- `GET /api/plugins/catalog` → HTTP 200, solo Plugins aprobados.
 - `GET /api/admin/submissions` sin token → HTTP 401.
+- `GET /api/admin/plugin-submissions` sin token → HTTP 401.
+- El navegador abrió el sitio de GitHub Pages y confirmó la conexión del catálogo de Skills.
 
-El frontend todavía no está conectado. No se ha enviado ni aprobado ninguna Skill durante estas pruebas. Los Workers existentes de Katia AI (`katia-braine` y `katia-skills`) y la D1 existente no fueron modificados.
+Los catálogos están vacíos hasta que se reciban envíos y una persona administradora los apruebe. No se insertaron datos de prueba en la base desplegada.
 
-## Arquitectura
+## Arquitectura de datos
 
-- Cloudflare Worker: API HTTP.
-- Cloudflare D1: metadatos, manifiesto, instrucciones y estado de revisión.
-- GitHub API pública: lectura del repositorio y resolución de un commit SHA.
-- Rate Limiting binding: limita los envíos públicos.
-- `ADMIN_TOKEN`: secreto del Worker para las rutas privadas de moderación.
+D1 contiene dos tablas independientes:
 
-La API guarda el contenido leído desde el commit SHA exacto, no desde una rama que pueda cambiar después. Solo admite manifiestos `katia.skill.json` con punto de entrada declarativo `.md` o `.txt`. No ejecuta código ni instala paquetes.
+- `skill_submissions`: manifiesto `katia.skill.json`, instrucciones, versión, commit y estado.
+- `plugin_submissions`: manifiesto `katia.plugin.json`, instrucciones, versión, commit y estado.
+
+Ambas tablas guardan una instantánea fijada a un commit SHA de GitHub. Estados: `pending_review`, `approved`, `rejected`.
 
 ## Rutas
 
 | Método | Ruta | Acceso | Función |
 |---|---|---|---|
-| GET | `/health` | Público | Estado básico del servicio |
-| POST | `/api/skills/submit` | Público + rate limit | Analiza y registra un envío como `pending_review` |
-| GET | `/api/skills/catalog` | Público | Devuelve únicamente envíos aprobados |
-| GET | `/api/admin/submissions?status=pending_review` | Bearer token | Lista envíos para revisión |
-| PATCH | `/api/admin/submissions/{id}` | Bearer token | Aprueba o rechaza un envío |
+| GET | `/health` | Público | Estado y versión |
+| POST | `/api/skills/submit` | Público + limitador Skills | Valida y registra una Skill |
+| GET | `/api/skills/catalog` | Público | Lista solo Skills aprobadas |
+| GET | `/api/admin/submissions?status=pending_review` | Bearer token | Lista envíos de Skills |
+| PATCH | `/api/admin/submissions/{id}` | Bearer token | Aprueba/rechaza una Skill |
+| POST | `/api/plugins/submit` | Público + limitador Plugins | Valida y registra un Plugin |
+| GET | `/api/plugins/catalog` | Público | Lista solo Plugins aprobados |
+| GET | `/api/admin/plugin-submissions?status=pending_review` | Bearer token | Lista envíos de Plugins |
+| PATCH | `/api/admin/plugin-submissions/{id}` | Bearer token | Aprueba/rechaza un Plugin |
 
-### Enviar una Skill
+## Manifiesto de Skill
 
-Cuerpo JSON:
+Archivo raíz: `katia.skill.json`.
+
+El manifiesto debe usar `manifest_version: "1.0"`, ID y versión válidos, punto de entrada `declarative` y un archivo interno `.md` o `.txt`. La API limita el manifiesto a 64 KiB y las instrucciones a 256 KiB.
+
+## Manifiesto de Plugin
+
+Archivo raíz: `katia.plugin.json`.
+
+Campos admitidos:
+- `provider`: nombre y sitio HTTPS opcional, sin credenciales.
+- `auth.type`: `none`, `oauth2` o `api_key`. No se admiten secretos en el manifiesto.
+- `permissions`, `categories`, `capabilities`: listas de texto limitadas.
+- `actions`: 1 a 30 acciones con ID único, descripción, método HTTP, ruta relativa y riesgo.
+- `entrypoint`: instrucciones declarativas internas `.md` o `.txt`.
+
+Las rutas de acciones no aceptan dominios externos, query strings, fragmentos ni traversal. GET debe ser `read`; los demás métodos deben declararse `write`. Se rechazan campos desconocidos para evitar que se oculten credenciales o código.
+
+**El motor actual no ejecuta las acciones ni realiza llamadas a proveedores.** Solo valida y guarda las declaraciones para revisión humana.
+
+Ejemplo: [examples/plugin/katia.plugin.json](../examples/plugin/katia.plugin.json).
+
+## Enviar una extensión
+
+Skill:
 
 ```json
 {
-  "repository": "gio09062009-droid/katia-skill-demo",
+  "repository": "owner/repo",
   "branch": "main"
 }
 ```
 
-La rama puede omitirse para usar la rama predeterminada. La API valida el repositorio público, resuelve el commit, descarga el manifiesto y el punto de entrada, valida el formato y guarda una instantánea. La respuesta incluye el ID del envío y su estado.
+Enviar el mismo cuerpo a `POST /api/skills/submit`.
 
-### Revisar un envío
+Plugin: enviar el mismo cuerpo a `POST /api/plugins/submit`. La API busca `katia.plugin.json` en la raíz del repositorio y descarga el punto de entrada indicado.
 
-La ruta privada requiere `Authorization: Bearer <ADMIN_TOKEN>`.
+La rama se resuelve a un commit SHA antes de leer los archivos. La API vuelve a validar todo; el análisis del navegador no se considera una validación autoritativa.
 
-Cuerpo para aprobar:
+## Moderación
+
+Las rutas privadas requieren:
+
+`Authorization: Bearer <ADMIN_TOKEN>`
+
+Aprobar:
 
 ```json
 {
@@ -64,45 +101,46 @@ Cuerpo para aprobar:
 }
 ```
 
-Para rechazar, usar `"decision": "rejected"` y explicar el motivo en `note`.
+Rechazar:
 
-La aprobación hace que la entrada aparezca en el catálogo público; **no instala ni ejecuta la Skill en Katia**.
+```json
+{
+  "decision": "rejected",
+  "note": "Motivo de rechazo."
+}
+```
 
-## Configuración y despliegue
+El endpoint de revisión solo cambia un envío que todavía esté en `pending_review`. La aprobación publica la ficha en el catálogo; no instala ni ejecuta la extensión.
 
-Los recursos independientes ya están creados en Cloudflare. Para reproducir el despliegue en otra cuenta:
-
-1. Crear un Worker nuevo llamado `katia-extensions-skills-api`.
-2. Crear una base D1 nueva llamada `katia-extensions-skills`.
-3. Ejecutar la migración `migrations/0001_initial.sql`.
-4. Configurar el binding D1 con el nombre `DB`.
-5. Configurar un Rate Limiting binding llamado `SUBMISSION_LIMITER`.
-6. Guardar un secreto `ADMIN_TOKEN` de al menos 32 caracteres. No compartirlo ni incluirlo en el frontend.
-7. Configurar `ALLOWED_ORIGINS` con el origen exacto del sitio que vaya a usar esta API.
-8. Probar las rutas antes de conectar el frontend.
-
-`wrangler.example.toml` es una plantilla de referencia. No contiene secretos.
+No hay todavía un panel de moderación visual. Nunca poner el token en el frontend, el repositorio o una URL.
 
 ## Límites y seguridad
 
-- Solo repositorios públicos, activos y no archivados.
-- Solo punto de entrada declarativo Markdown o texto.
-- Manifiesto máximo: 64 KiB.
-- Instrucciones máximas: 256 KiB.
-- Cuerpo de envío máximo: 4 KiB.
-- Los archivos se leen desde el commit SHA resuelto para evitar cambios de rama durante el análisis.
-- Los permisos declarados se guardan para revisión; no se conceden ni se ejecutan.
-- Envíos duplicados del mismo ID, versión, repositorio y commit se rechazan.
-- Moderación privada con secreto; no hay panel de administración todavía.
-- La revisión humana es obligatoria antes de aparecer en el catálogo.
-- La API no implementa todavía instalación, desinstalación, sincronización de cuentas, ejecución de Skills ni motor de Plugins.
+- Repositorios públicos, activos y no archivados.
+- Manifiestos: máximo 64 KiB.
+- Instrucciones: máximo 256 KiB.
+- Cuerpo de envío: máximo 4 KiB.
+- Rate limit separado para Skills y Plugins.
+- Commit SHA fijado para evitar cambios de rama después de la revisión.
+- CORS limitado al origen de GitHub Pages.
+- Solo extensiones aprobadas aparecen en los catálogos públicos.
+- Sin ejecución de código, instalación de paquetes, acceso a credenciales ni llamadas a proveedores.
+- Moderación privada con secreto.
+- El contenido enviado es no confiable y debe revisarse antes de aprobarlo.
+
+## Migraciones
+
+- `migrations/0001_initial.sql`: tabla `skill_submissions`.
+- `migrations/0002_plugins.sql`: tabla `plugin_submissions`.
+
+Las migraciones ya están aplicadas en la base D1 independiente de Katia Extensions.
 
 ## Pruebas
 
-Desde esta carpeta, con Node.js 22:
+Con Node.js 22:
 
 ```sh
 npm test
 ```
 
-Las pruebas cubren formato de repositorio, rama, manifiesto declarativo, rutas, permisos y comparación del token. El workflow del repositorio también ejecuta comprobaciones de sintaxis y estas pruebas.
+Las pruebas cubren validación de manifiestos, rutas, CORS, límites de envíos, instantáneas GitHub simuladas, protección administrativa y revisión de Skills y Plugins.
