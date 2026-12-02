@@ -460,7 +460,9 @@ async function verifyPluginDevice(env, path, payload) {
     return {error:"Falta una prueba válida del dispositivo.",status:401};
   }
   try {
-    const contextHash=await pluginContextHash(path,payload);
+    const actionPayload={...payload};
+    delete actionPayload.deviceProof;
+    const contextHash=await pluginContextHash(path,actionPayload);
     const row=await env.DB.prepare("SELECT challenge_id,public_key_spki,context_hash,message,expires_at,used_at FROM plugin_device_challenges WHERE challenge_id=?")
       .bind(proof.challengeId).first();
     const now=Math.floor(Date.now()/1000);
@@ -487,8 +489,7 @@ async function handlePluginInstallRoute(request,env,path) {
   let body;
   try{body=await readJsonLimited(request,8192);}catch(e){return json({ok:false,error:e.message==="La solicitud es demasiado grande."?e.message:"JSON inválido."},e.message==="La solicitud es demasiado grande."?413:400);}
   if(!body||typeof body!=="object"||Array.isArray(body))return json({ok:false,error:"Solicitud inválida."},400);
-  const forwarded={...body};delete forwarded.deviceProof;
-  const auth=await verifyPluginDevice(env,path,forwarded);
+  const auth=await verifyPluginDevice(env,path,body);
   if(auth.error)return json({ok:false,error:auth.error},auth.status);
   if(path==="/api/plugins/installed"){
     const rows=await env.DB.prepare(
@@ -526,7 +527,7 @@ async function handlePluginInstallRoute(request,env,path) {
   return json({ok:false,error:"Ruta de instalación no encontrada."},404);
 }
 
-export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize };
+export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize, verifyPluginDevice, pluginB64UrlEncode };
 
 export default {
   async fetch(request, env) {
@@ -535,7 +536,7 @@ export default {
     const url = new URL(request.url);
     let response;
     if (url.pathname === "/health" && request.method === "GET") {
-      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.1" });
+      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.2" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
