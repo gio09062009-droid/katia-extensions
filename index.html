@@ -177,6 +177,9 @@ importForm.addEventListener('submit',async event=>{
   if(typeof manifest.version!=='string'||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version))throw new Error('La versión debe seguir el formato semver básico, por ejemplo 1.0.0.');
   if(!manifest.entrypoint||manifest.entrypoint.type!=='declarative'||typeof manifest.entrypoint.path!=='string')throw new Error('Solo se aceptan puntos de entrada de tipo declarative.');
   if(!Array.isArray(manifest.permissions)||manifest.permissions.some(x=>typeof x!=='string'))throw new Error('El campo permissions debe ser una lista de texto.');
+  if(manifest.permissions.length>40)throw new Error('El manifiesto declara demasiados permisos para esta revisión.');
+  if(manifest.categories!==undefined&&(!Array.isArray(manifest.categories)||manifest.categories.some(x=>typeof x!=='string')))throw new Error('El campo categories debe ser una lista de texto.');
+  if(manifest.capabilities!==undefined&&(!Array.isArray(manifest.capabilities)||manifest.capabilities.some(x=>typeof x!=='string')))throw new Error('El campo capabilities debe ser una lista de texto.');
   if(manifest.entrypoint.path.length>180||manifest.entrypoint.path.startsWith('/')||manifest.entrypoint.path.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\')))throw new Error('La ruta del punto de entrada no está permitida.');
   const instructions=await githubContent(owner,repo,branch,manifest.entrypoint.path,262144);
   if(!instructions.trim())throw new Error('El archivo de instrucciones está vacío.');
