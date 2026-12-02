@@ -1,70 +1,100 @@
 # Katia Extensions
 
-Espacio independiente para reunir **Skills** y **Plugins** de Katia desde una sola interfaz.
+Centro independiente para reunir **Skills** y **Plugins** de Katia desde una sola interfaz.
 
 ## Sitio
 
 - Web: https://gio09062009-droid.github.io/katia-extensions/
-- API de Skills: https://katia-extensions-skills-api.gio09062009.workers.dev/
+- Worker API: https://katia-extensions-skills-api.gio09062009.workers.dev/
 
-## Estado real
+GitHub Pages está publicado desde `main` / raíz. La interfaz se abrió en navegador y se verificó la conexión de ambos catálogos con la API.
+
+## Estado real del proyecto
 
 - [x] Repositorio separado de Katia AI.
 - [x] Interfaz móvil con dos accesos: **Implementar Skill** y **Implementar Plugin**.
-- [x] GitHub Pages configurado para publicar `main` desde la raíz.
-- [x] API independiente de Skills desplegada en Cloudflare.
-- [x] Base D1 independiente y migración aplicada.
-- [x] Formulario conectado para enviar Skills a revisión.
-- [x] Catálogo conectado: solo muestra Skills aprobadas.
-- [x] CI para sintaxis del frontend y Worker, pruebas unitarias y verificaciones de integración.
-- [ ] Publicación inicial de GitHub Pages y prueba de navegador pendientes de confirmación.
-- [ ] Panel privado de moderación para aprobar/rechazar envíos.
-- [ ] Instalación real y sincronización de Skills con Katia AI.
-- [ ] Motor de Plugins separado.
-- [ ] Integración con Katia AI, siempre en una fase posterior y con autorización propia.
+- [x] GitHub Pages publicado.
+- [x] API de Skills desplegada.
+- [x] Motor de Plugins declarativo independiente dentro de la API (rutas, validación, tabla y límite de envíos propios).
+- [x] D1 independiente y migraciones aplicadas.
+- [x] Importación desde GitHub y envío a revisión para Skills.
+- [x] Importación desde GitHub y envío a revisión para Plugins.
+- [x] Catálogos públicos conectados: solo muestran elementos aprobados.
+- [x] Ejemplo de manifiesto declarativo de Plugin.
+- [x] Pruebas automáticas de sintaxis, validación, envíos, moderación y CORS.
+- [ ] Panel visual privado para revisar y aprobar/rechazar envíos.
+- [ ] Instalación real y sincronización de Skills/Plugins con Katia AI.
+- [ ] Sistema de cuentas, sincronización visitante/registrado y permisos en ejecución.
+- [ ] Integración futura con Katia AI, en una fase separada y con autorización específica.
 
-## Flujo actual de Skills
+## Flujo de Skills
 
-1. Desde **Implementar Skill**, se ingresa un repositorio público y una rama de GitHub.
-2. La interfaz hace un análisis preliminar del manifiesto `katia.skill.json` y de las instrucciones declarativas.
-3. Al pulsar **Enviar a revisión**, la API vuelve a validar el repositorio y resuelve la rama a un commit SHA inmutable.
-4. La API guarda una copia del manifiesto y las instrucciones en D1 con estado `pending_review`.
-5. El catálogo público devuelve exclusivamente las Skills con estado `approved`.
+1. Desde **Implementar Skill**, se ingresa un repositorio público y una rama.
+2. La interfaz analiza preliminarmente `katia.skill.json` y las instrucciones declarativas.
+3. Al pulsar **Enviar a revisión**, la API vuelve a validar el repositorio y fija la versión a un commit SHA inmutable.
+4. La API guarda el manifiesto y las instrucciones en D1 con estado `pending_review`.
+5. El catálogo público muestra únicamente envíos con estado `approved`.
 
-El envío no publica automáticamente una Skill. La aprobación es una decisión administrativa y no instala ni ejecuta contenido en Katia.
+Formato: `katia.skill.json` con punto de entrada declarativo `.md` o `.txt`.
 
-## Backend independiente
+## Flujo de Plugins
 
-- Worker: `katia-extensions-skills-api`.
-- D1: `katia-extensions-skills`.
-- Rutas: `GET /health`, `POST /api/skills/submit`, `GET /api/skills/catalog`, `GET /api/admin/submissions`, `PATCH /api/admin/submissions/{id}`.
-- Seguridad: secreto administrativo en Cloudflare, límite de envíos y punto de entrada declarativo Markdown/texto.
-- Documentación: [worker/README.md](worker/README.md).
+1. Desde **Implementar Plugin**, se ingresa un repositorio público y una rama.
+2. La interfaz analiza `katia.plugin.json`, proveedor, tipo de autenticación, permisos y acciones.
+3. La API vuelve a validar y fija el envío a un commit SHA inmutable.
+4. D1 guarda el Plugin en una tabla separada, con estado `pending_review`.
+5. El catálogo público muestra únicamente Plugins aprobados.
 
-## Límites actuales
+Formato: `katia.plugin.json`. Cada Plugin declara proveedor, tipo de autenticación (`none`, `oauth2` o `api_key`), permisos, capacidades, acciones HTTP relativas y riesgo (`read`/`write`), más instrucciones declarativas.
 
-- El catálogo solo presenta publicaciones aprobadas.
-- Las marcas de instalar/desinstalar en la interfaz siguen siendo **simulaciones locales**. No descargan, ejecutan ni conectan una Skill a Katia AI.
-- El panel privado de moderación todavía no existe; las rutas de administración están protegidas por secreto y no se exponen al navegador.
-- El motor de Plugins todavía no está implementado.
+**Seguridad del motor actual:** no admite código ejecutable, dominios en las rutas de acciones ni credenciales dentro del manifiesto. No realiza llamadas a los servicios declarados ni ejecuta acciones. Las declaraciones son metadatos sujetos a revisión humana.
+
+Ejemplo de formato: [examples/plugin](examples/plugin/README.md).
+
+## Backend y endpoints
+
+Worker: `katia-extensions-skills-api` (API v0.2.0). Infraestructura compartida, pero rutas, validadores, tablas y limitadores separados para Skills y Plugins.
+
+| Método | Ruta | Acceso |
+|---|---|---|
+| GET | `/health` | Público |
+| POST | `/api/skills/submit` | Público + limitador Skills |
+| GET | `/api/skills/catalog` | Público, solo aprobados |
+| GET | `/api/admin/submissions` | Bearer token |
+| PATCH | `/api/admin/submissions/{id}` | Bearer token |
+| POST | `/api/plugins/submit` | Público + limitador Plugins |
+| GET | `/api/plugins/catalog` | Público, solo aprobados |
+| GET | `/api/admin/plugin-submissions` | Bearer token |
+| PATCH | `/api/admin/plugin-submissions/{id}` | Bearer token |
+
+D1: `katia-extensions-skills`, con tablas separadas `skill_submissions` y `plugin_submissions`. Los dos limitadores permiten 8 envíos por minuto por IP. La moderación usa el secreto privado `ADMIN_TOKEN`.
+
+Documentación técnica: [worker/README.md](worker/README.md).
+
+## Límites actuales (importante)
+
+- Las marcas de instalar/desinstalar son **simulaciones locales**. No descargan, instalan, ejecutan ni conectan una extensión a Katia AI.
+- El panel visual privado de moderación todavía no existe. Las rutas administrativas están protegidas por secreto y no se exponen al navegador.
+- No hay almacenamiento de credenciales de terceros ni ejecución de acciones de Plugins.
+- No hay cuentas, sincronización entre dispositivos ni sincronización visitante/registrado.
+- Todos los Plugins serán gratuitos, según la decisión del proyecto.
 - No se han modificado `katia-braine`, `katia-skills`, la D1 antigua ni el sitio de producción de Katia AI.
 
-## Desarrollo y pruebas
+## Pruebas
 
-Backend con Node.js 22:
+Desde `worker/`, con Node.js 22:
 
 ```sh
-cd worker
 npm test
 ```
 
-GitHub Actions valida la sintaxis del JavaScript incrustado en `index.html`, la sintaxis del Worker y las pruebas del backend.
+GitHub Actions comprueba la sintaxis del JavaScript del frontend y del Worker, las rutas API esperadas y las pruebas automatizadas.
 
 ## Principios
 
 1. Mantener este proyecto y sus recursos separados de Katia AI.
-2. Skills y Plugins usan motores, formatos y permisos distintos.
-3. Cualquier publicación pasa por revisión humana.
-4. Todos los Plugins serán gratuitos.
-5. No ejecutar código externo en el navegador ni dentro de Katia.
-6. No habilitar instalación real ni integración con Katia AI sin una revisión de seguridad y autorización específica.
+2. Mantener motores, manifiestos, permisos y validadores distintos para Skills y Plugins.
+3. Revisión humana obligatoria antes de publicar.
+4. Plugins gratuitos.
+5. No ejecutar código externo ni guardar credenciales dentro de manifiestos.
+6. No habilitar instalación real ni integración con Katia AI sin revisión de seguridad y autorización específica.
