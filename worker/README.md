@@ -1,4 +1,4 @@
-# Katia Extensions API v0.2.0
+# Katia Extensions API v0.4.0
 
 API independiente para los motores de **Skills** y **Plugins** de Katia Extensions. Comparte Worker, D1 y autenticación administrativa, pero conserva validadores, rutas, tablas y límites de envío separados.
 
@@ -65,7 +65,9 @@ Campos admitidos:
 
 Las rutas de acciones no aceptan dominios externos, query strings, fragmentos ni traversal. GET debe ser `read`; los demás métodos deben declararse `write`. Se rechazan campos desconocidos para evitar que se oculten credenciales o código.
 
-**El motor actual no ejecuta las acciones ni realiza llamadas a proveedores.** Solo valida y guarda las declaraciones para revisión humana.
+**Motor de ejecución (fase inicial):** `POST /api/plugins/execute` valida la identidad del dispositivo, que el Plugin siga aprobado, que esté instalado y activo, que la acción exista en el manifiesto y que su permiso haya sido concedido. Las acciones de escritura exigen `confirmWrite: true`. Cada acción puede declarar `permission`; si omite ese campo, solo se infiere cuando el Plugin declara exactamente un permiso. El motor nunca toma dominios ni URLs desde el manifiesto.
+
+Los adaptadores son una lista interna controlada por el Worker. **Actualmente no hay adaptadores de proveedores habilitados**, por lo que la ruta devuelve `501 ADAPTER_NOT_CONFIGURED` después de validar la solicitud. No se hacen llamadas externas ni se aceptan hosts, código o credenciales aportados por el Plugin. La conexión real de calendario requiere elegir un proveedor y completar su autenticación segura.
 
 Ejemplo: [examples/plugin/katia.plugin.json](../examples/plugin/katia.plugin.json).
 
@@ -128,7 +130,7 @@ El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se 
 
 ## Instalación de Plugins
 
-La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
+La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. La nueva ruta de ejecución reutiliza esta prueba y verifica el estado aprobado/activo y los permisos en D1 antes de considerar un adaptador. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
 
 La instalación registra y habilita el paquete declarativo; no ejecuta código del repositorio ni realiza llamadas a los proveedores. La ejecución real de acciones externas y la gestión segura de credenciales requieren una fase de conectores/OAuth independiente.
 
@@ -142,7 +144,9 @@ La instalación registra y habilita el paquete declarativo; no ejecuta código d
 - Commit SHA fijado para evitar cambios de rama después de la revisión.
 - CORS público sin credenciales para rutas de catálogo, envío y prueba de dispositivo; CORS administrativo limitado al origen oficial de GitHub Pages.
 - Solo extensiones aprobadas aparecen en los catálogos públicos.
-- Sin ejecución de código, instalación de paquetes, acceso a credenciales ni llamadas a proveedores.
+- Sin ejecución de código externo, instalación de paquetes, acceso a credenciales ni llamadas genéricas a proveedores.
+- El motor rechaza acciones no declaradas, permisos no concedidos y escrituras sin confirmación.
+- Los adaptadores oficiales son internos y no pueden definir su host los manifiestos.
 - Moderación privada con secreto y panel visual en GitHub Pages.
 - El contenido enviado es no confiable y debe revisarse antes de aprobarlo.
 
