@@ -1,4 +1,5 @@
 import { validatePluginExecution, getBuiltinAdapter } from "./plugin-engine.js";
+import { beginGoogleCalendarOAuth, completeGoogleCalendarOAuth } from "./google-calendar.js";
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_INSTRUCTIONS_BYTES = 256 * 1024;
@@ -436,7 +437,7 @@ async function pluginIdentityChallenge(request, env) {
   if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
   let body;
   try{body=await readJsonLimited(request,4096);}catch{return json({ok:false,error:"JSON inválido."},400);}
-  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall","/api/plugins/execute"];
+  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall","/api/plugins/execute","/api/plugins/google-calendar/connect"];
   if(!body||typeof body.publicKeySpki!=="string"||body.publicKeySpki.length>1024||
      !allowed.includes(body.targetPath)||!body.payload||typeof body.payload!=="object"||Array.isArray(body.payload)) {
     return json({ok:false,error:"La identidad o acción solicitada no es válida."},400);
@@ -484,6 +485,30 @@ async function verifyPluginDevice(env, path, payload) {
     return {error:"No se pudo verificar la identidad del dispositivo.",status:401};
   }
 }
+async function beginGoogleCalendarConnect(request, env) {
+  if (!env.DB || !env.PLUGIN_SUBMISSION_LIMITER) return json({ ok:false, error:"El servicio de conexión no está disponible." },503);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const limit=await env.PLUGIN_SUBMISSION_LIMITER.limit({key:"google-calendar-connect:"+ip});
+  if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
+  let body;
+  try{body=await readJsonLimited(request,8192);}catch{return json({ok:false,error:"JSON inválido."},400);}
+  const auth=await verifyPluginDevice(env,"/api/plugins/google-calendar/connect",body);
+  if(auth.error)return json({ok:false,error:auth.error},auth.status);
+  const installed=await env.DB.prepare(
+    "SELECT i.granted_permissions_json,i.status FROM plugin_installs i JOIN plugin_submissions s ON s.plugin_id=i.plugin_id AND s.plugin_version=i.plugin_version AND s.commit_sha=i.commit_sha AND s.status='approved' WHERE i.device_id=? AND i.plugin_id='google-calendar-reader' LIMIT 1"
+  ).bind(auth.deviceId).first();
+  if(!installed || installed.status!=="enabled")return json({ok:false,error:"Instalá y activá primero el Plugin Google Calendar Reader."},403);
+  let granted;
+  try{granted=JSON.parse(installed.granted_permissions_json);}catch{return json({ok:false,error:"No se pudieron validar los permisos."},500);}
+  if(!Array.isArray(granted)||!granted.includes("calendar.read"))return json({ok:false,error:"No se concedió el permiso calendar.read."},403);
+  try {
+    const authorizationUrl=await beginGoogleCalendarOAuth(env,auth.deviceId);
+    return json({ok:true,authorizationUrl,expiresIn:600});
+  } catch(error) {
+    return json({ok:false,error:error.message||"No se pudo iniciar la conexión."},503);
+  }
+}
+
 async function handlePluginInstallRoute(request,env,path) {
   if(!env.DB||!env.PLUGIN_SUBMISSION_LIMITER)return json({ok:false,error:"El servicio de instalación no está configurado."},503);
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
@@ -557,7 +582,12 @@ async function executePluginAction(request, env) {
   try {
     const result=await adapter.execute({action:decision.action,input:input.input,env,deviceId:auth.deviceId});
     return json({ok:true,pluginId:input.pluginId,actionId:input.actionId,result});
-  } catch {
+  } catch(error) {
+    const code=String(error?.message||"");
+    if(code==="GOOGLE_CALENDAR_NOT_CONNECTED")return json({ok:false,error:"Conectá tu cuenta de Google Calendar primero.",code:"AUTH_REQUIRED"},409);
+    if(code==="GOOGLE_CALENDAR_RECONNECT_REQUIRED")return json({ok:false,error:"La conexión con Google venció. Volvé a conectar tu cuenta.",code:"RECONNECT_REQUIRED"},409);
+    if(code==="GOOGLE_TOKEN_REFRESH_FAILED")return json({ok:false,error:"Google no pudo renovar el acceso temporal.",code:"PROVIDER_TEMPORARY_ERROR"},502);
+    if(code==="INVALID_MAX_RESULTS")return json({ok:false,error:"maxResults debe ser un número entre 1 y 20."},400);
     return json({ok:false,error:"El conector no pudo completar la acción."},502);
   }
 }
@@ -570,7 +600,11 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     let response;
-    if (url.pathname === "/health" && request.method === "GET") {
+    if (url.pathname === "/oauth/google/callback" && request.method === "GET") {
+      response = await completeGoogleCalendarOAuth(env, url);
+    } else if (url.pathname === "/api/plugins/google-calendar/connect" && request.method === "POST") {
+      response = await beginGoogleCalendarConnect(request, env);
+    } else if (url.pathname === "/health" && request.method === "GET") {
       response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.4.0" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
