@@ -6,15 +6,19 @@ Espacio de desarrollo independiente para reunir **Skills** y **Plugins** de Kati
 
 - [x] Repositorio independiente.
 - [x] Pantalla inicial adaptable a móviles.
-- [x] Accesos separados: **Implementar Skill** y **Implementar Plugin**.
-- [ ] Catálogo de Skills.
-- [ ] Catálogo de Plugins.
-- [ ] Instalación, permisos y administración.
-- [ ] Pruebas de seguridad e integración futura.
+- [x] Entradas separadas para Skills y Plugins.
+- [x] Catálogo inicial de Skills con búsqueda y categorías.
+- [x] Ficha de detalles y funciones de demostración para instalar/desinstalar.
+- [ ] Importación real y análisis seguro desde GitHub.
+- [ ] Catálogo y motor de Plugins.
+- [ ] Permisos, administración persistente y pruebas de seguridad.
+- [ ] Integración futura con Katia AI.
 
-## Abrir el prototipo
+## Probar el prototipo
 
-Abrí `index.html` en un navegador. Los botones muestran una vista previa del flujo; todavía no instalan extensiones ni se conectan con Katia AI.
+Abrí `index.html` en un navegador. En el catálogo podés buscar la Skill de demostración, abrir sus detalles y probar los botones de instalar/desinstalar.
+
+**Importante:** la instalación actual es solo una simulación guardada en el almacenamiento local del navegador. No descarga ni ejecuta código, no instala la Skill real y no se conecta con Katia AI.
 
 ## Principios del proyecto
 
@@ -27,4 +31,4 @@ Abrí `index.html` en un navegador. Los botones muestran una vista previa del fl
 
 ## Próximo paso
 
-Construir el catálogo y el flujo de implementación de Skills sin alterar el sistema actual de Katia. Después se desarrollará el motor independiente de Plugins.
+Diseñar la importación real de Skills desde GitHub: validar el repositorio y sus archivos, revisar el manifiesto y mostrar un informe antes de permitir cualquier instalación. No ejecutar código importado.
