@@ -11,5 +11,16 @@ database_name = "katia-extensions-skills"
 database_id = "987007de-8c20-494a-92dc-4f13bc5c3e35"
 migrations_dir = "migrations"
 
-# SUBMISSION_LIMITER is configured as a Cloudflare Rate Limiting binding in the deployed Worker.
+[[unsafe.bindings]]
+name = "SUBMISSION_LIMITER"
+type = "ratelimit"
+namespace_id = "20261202"
+simple = { limit = 8, period = 60 }
+
+[[unsafe.bindings]]
+name = "PLUGIN_SUBMISSION_LIMITER"
+type = "ratelimit"
+namespace_id = "20261203"
+simple = { limit = 8, period = 60 }
+
 # Configure ADMIN_TOKEN as a Worker secret; never commit its value.
