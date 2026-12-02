@@ -326,14 +326,21 @@ async function loadAdminQueue(){
 async function reviewAdminSubmission(type,id,decision,note,approve,reject){
  const reason=note.value.trim();
  if(decision==='rejected'&&!reason){adminMessage('Para rechazar un envío, escribí el motivo en la nota.');note.focus();return}
- if(!window.confirm(decision==='approved'?'¿Aprobar y publicar esta extensión en el catálogo?':'¿Rechazar este envío?'))return;
+ const chosen=decision==='approved'?approve:reject;
+ if(chosen.dataset.confirmed!=='yes'){
+  approve.dataset.confirmed='';reject.dataset.confirmed='';
+  approve.textContent='Aprobar';reject.textContent='Rechazar';
+  chosen.dataset.confirmed='yes';chosen.textContent=decision==='approved'?'Confirmar aprobación':'Confirmar rechazo';
+  adminMessage('Volvé a pulsar para confirmar '+(decision==='approved'?'la publicación':'el rechazo')+'.');
+  return;
+ }
  approve.disabled=true;reject.disabled=true;
  try{
   const path=type==='skills'?'/api/admin/submissions/':'/api/admin/plugin-submissions/';
   await adminRequest(path+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision,note:reason})});
   adminMessage(decision==='approved'?'Aprobado y publicado en el catálogo.':'Envío rechazado. La nota quedó registrada.',true);
   await loadAdminQueue();
- }catch(error){adminMessage(error.message||'No se pudo guardar la decisión.');approve.disabled=false;reject.disabled=false}
+ }catch(error){adminMessage(error.message||'No se pudo guardar la decisión.');approve.disabled=false;reject.disabled=false;delete approve.dataset.confirmed;delete reject.dataset.confirmed;approve.textContent='Aprobar';reject.textContent='Rechazar'}
 }
 document.getElementById('openAdmin').addEventListener('click',()=>show('admin'));
 document.getElementById('adminConnect').addEventListener('click',async()=>{
@@ -407,7 +414,6 @@ pluginForm.addEventListener('submit',async event=>{
 });
 async function submitPluginForReview(repository,branch,button){
  if(!analyzedPlugin||analyzedPlugin.repository!==repository){pluginImportMessage('Primero analizá nuevamente este repositorio.');return}
- if(!window.confirm('¿Enviar '+analyzedPlugin.manifest.name+' a revisión? No se publicará ni ejecutará automáticamente.'))return;
  button.disabled=true;button.textContent='Enviando…';
  try{
   const payload={repository};if(branch)payload.branch=branch;
@@ -436,7 +442,6 @@ async function loadCatalog(){
 }
 async function submitSkillForReview(repository,branch,button){
  if(!analyzedSkill||analyzedSkill.repository!==repository){importMessage('Primero analizá nuevamente este repositorio.',false);return}
- if(!window.confirm('¿Enviar '+analyzedSkill.manifest.name+' a revisión? Todavía no se publicará ni instalará.'))return;
  button.disabled=true;button.textContent='Enviando…';
  try{
   const payload={repository};if(branch)payload.branch=branch;
