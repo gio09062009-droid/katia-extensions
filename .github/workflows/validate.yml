@@ -28,11 +28,11 @@ jobs:
             throw new Error('Expected exactly one inline script.');
           }
           fs.writeFileSync('/tmp/katia-extensions.js', html.slice(start + 8, end));
-          const requiredIds = ['home', 'skills', 'plugins', 'skillImport', 'githubImportForm', 'importReport', 'openGithubImport', 'githubRepo', 'analyzeGithub'];
+          const requiredIds = ['home', 'skills', 'plugins', 'skillImport', 'githubImportForm', 'importReport', 'openGithubImport', 'githubRepo', 'analyzeGithub', 'pluginImport', 'pluginGithubImportForm', 'pluginGithubRepo', 'analyzePluginGithub', 'pluginImportReport'];
           for (const id of requiredIds) {
             if (!html.includes(`id="${id}"`)) throw new Error(`Missing required element: ${id}`);
           }
-          for (const route of ['/api/skills/catalog', '/api/skills/submit']) {
+          for (const route of ['/api/skills/catalog', '/api/skills/submit', '/api/plugins/catalog', '/api/plugins/submit']) {
             if (!html.includes(route)) throw new Error(`Frontend is missing API route: ${route}`);
           }
           if (!html.includes('https://katia-extensions-skills-api.gio09062009.workers.dev')) {
