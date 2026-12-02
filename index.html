@@ -131,7 +131,16 @@ const API_BASE='https://katia-extensions-skills-api.gio09062009.workers.dev';
 function readInstalled(){try{const v=JSON.parse(localStorage.getItem(installedKey)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch{return []}}
 function saveInstalled(){try{localStorage.setItem(installedKey,JSON.stringify(installed))}catch{showNotice('El navegador no permitió guardar la marca local.',false)}}
 function readInstalledPlugins(){try{const v=JSON.parse(localStorage.getItem(pluginInstalledKey)||'[]');return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch{return []}}
-function saveInstalledPlugins(){try{localStorage.setItem(pluginInstalledKey,JSON.stringify(installedPlugins))}catch{pluginNotice('El navegador no permitió guardar la marca local.',false)}}
+function saveInstalledPlugins(){try{localStorage.setItem(pluginInstalledKey,JSON.stringify(installedPlugins))}catch{pluginNotice('El navegador no permitió guardar la caché local.',false)}}
+let installedPluginRecords=[];
+const PLUGIN_DEVICE_DB='katia-skills-device-v1';
+function openPluginDeviceDb(){return new Promise((resolve,reject)=>{if(!('indexedDB'in window)){reject(new Error('Este navegador no permite guardar la identidad segura.'));return}const req=indexedDB.open(PLUGIN_DEVICE_DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('keys'))req.result.createObjectStore('keys')};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(new Error('No se pudo abrir la identidad del dispositivo.'))})}
+async function pluginDeviceKeyPair(){const db=await openPluginDeviceDb();try{const saved=await new Promise((resolve,reject)=>{const tx=db.transaction('keys','readonly'),r=tx.objectStore('keys').get('device-keypair');r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error)});if(saved?.privateKey&&saved?.publicKey)return saved;const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);await new Promise((resolve,reject)=>{const tx=db.transaction('keys','readwrite');tx.objectStore('keys').put(pair,'device-keypair');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('No se pudo guardar la identidad.'))});return pair}finally{db.close()}}
+function pluginB64Url(bytes){let binary='';for(const b of bytes)binary+=String.fromCharCode(b);return btoa(binary).replace(/=/g,'').replace(/\\+/g,'-').replace(/\\//g,'_')}
+async function pluginDeviceProof(path,payload){const pair=await pluginDeviceKeyPair(),spki=await crypto.subtle.exportKey('spki',pair.publicKey),publicKeySpki=pluginB64Url(new Uint8Array(spki));const challengeResponse=await fetch(API_BASE+'/api/plugins/identity/challenge',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({publicKeySpki,targetPath:path,payload})});let challenge={};try{challenge=await challengeResponse.json()}catch{}if(!challengeResponse.ok||!challenge.ok||typeof challenge.message!=='string')throw new Error(challenge.error||'No se pudo autorizar el dispositivo.');const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,new TextEncoder().encode(challenge.message));return {challengeId:challenge.challengeId,publicKeySpki,signature:pluginB64Url(new Uint8Array(signature))}}
+async function pluginRequest(path,payload={}){const proof=await pluginDeviceProof(path,payload);const response=await fetch(API_BASE+path,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({...payload,deviceProof:proof})});let data={};try{data=await response.json()}catch{}if(!response.ok||!data.ok)throw new Error(data.error||'Error HTTP '+response.status);return data}
+async function loadInstalledPlugins(){const data=await pluginRequest('/api/plugins/installed',{});installedPluginRecords=Array.isArray(data.plugins)?data.plugins:[];installedPlugins=installedPluginRecords.map(x=>x.pluginId);saveInstalledPlugins();renderPlugins();return installedPluginRecords}
+
 function show(id){
  if(id!=='admin'&&adminToken){adminToken='';const input=document.getElementById('adminTokenInput');if(input)input.value='';const queue=document.getElementById('adminQueue');if(queue)queue.style.display='none';const login=document.getElementById('adminLoginPanel');if(login)login.style.display='block';const skillsRoot=document.getElementById('pendingSkills');if(skillsRoot)skillsRoot.innerHTML='';const pluginsRoot=document.getElementById('pendingPlugins');if(pluginsRoot)pluginsRoot.innerHTML=''}
  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));window.scrollTo(0,0)
@@ -249,22 +258,35 @@ function renderPlugins(){
  const root=document.getElementById('pluginCards');root.innerHTML='';
  if(!list.length){root.innerHTML='<div class="empty">Todavía no hay Plugins aprobados con esta búsqueda. Podés enviar uno desde GitHub para revisión.</div>';return}
  list.forEach(p=>{
-  const active=installedPlugins.includes(p.id),article=document.createElement('article');article.className='card';
+  const record=installedPluginRecords.find(x=>x.pluginId===p.id),installed=!!record,enabled=record?.status==='enabled',article=document.createElement('article');article.className='card';
   const head=document.createElement('div');head.className='card-head';
   const icon=document.createElement('div');icon.className='app-icon';icon.textContent='⌘';
   const info=document.createElement('div');const name=document.createElement('h3');name.textContent=p.name;const meta=document.createElement('div');meta.className='meta';meta.textContent=p.provider.name+' · v'+p.version;info.append(name,meta);head.append(icon,info);
-  if(active){const status=document.createElement('span');status.className='status';status.textContent='Marcado';head.append(status)}
+  if(installed){const status=document.createElement('span');status.className='status';status.textContent=enabled?'Activo':'Instalado · Desactivado';head.append(status)}
   const desc=document.createElement('p');desc.textContent=p.description;
   const actions=document.createElement('div');actions.className='card-actions';
   const details=document.createElement('button');details.className='btn';details.textContent='Ver detalles';details.addEventListener('click',()=>openPluginDetail(p.id));
-  const install=document.createElement('button');install.className='btn primary';install.textContent=active?'Quitar marca':'Simular instalación';install.addEventListener('click',()=>togglePluginInstall(p.id));
-  actions.append(details,install);article.append(head,desc,actions);root.append(article);
+  const install=document.createElement('button');install.className='btn primary';install.textContent=!installed?'Instalar desactivado':enabled?'Desactivar':'Activar';install.addEventListener('click',()=>!installed?togglePluginInstall(p.id):setPluginStatus(p.id,enabled?'disabled':'enabled'));
+  actions.append(details,install);
+  if(installed){const remove=document.createElement('button');remove.className='btn';remove.textContent='Desinstalar';remove.addEventListener('click',()=>uninstallPlugin(p.id));actions.append(remove)}
+  article.append(head,desc,actions);root.append(article);
  });
 }
-function togglePluginInstall(id){
- if(installedPlugins.includes(id)){installedPlugins=installedPlugins.filter(x=>x!==id);pluginNotice('Se quitó la marca local. No se conectó ningún servicio externo.',false)}
- else{installedPlugins.push(id);pluginNotice('Plugin marcado en la demostración local. No se ejecutaron acciones ni se guardaron credenciales.',true)}
- saveInstalledPlugins();renderPlugins();
+async function togglePluginInstall(id){
+ const plugin=plugins.find(x=>x.id===id);if(!plugin)return;
+ try{
+  await pluginRequest('/api/plugins/install',{pluginId:plugin.id,version:plugin.version,approved:true,grantedPermissions:plugin.permissions||[]});
+  pluginNotice('Plugin instalado en este dispositivo y desactivado por seguridad. 💜',true);
+  await loadInstalledPlugins();
+ }catch(error){pluginNotice('No se pudo instalar: '+(error.message||error),false)}
+}
+async function setPluginStatus(id,status){
+ try{await pluginRequest('/api/plugins/status',{pluginId:id,status});pluginNotice(status==='enabled'?'Plugin activado.':'Plugin desactivado.',true);await loadInstalledPlugins()}
+ catch(error){pluginNotice('No se pudo cambiar el estado: '+(error.message||error),false)}
+}
+async function uninstallPlugin(id){
+ try{await pluginRequest('/api/plugins/uninstall',{pluginId:id});pluginNotice('Plugin desinstalado de este dispositivo.',true);await loadInstalledPlugins()}
+ catch(error){pluginNotice('No se pudo desinstalar: '+(error.message||error),false)}
 }
 function openPluginDetail(id){
  const p=plugins.find(x=>x.id===id);if(!p)return;const root=document.getElementById('pluginDetailContent');root.innerHTML='';
@@ -275,8 +297,8 @@ function openPluginDetail(id){
  const actionsTitle=safeText('h3','Acciones declaradas (no ejecutables en esta versión)');
  const ul=document.createElement('ul');
  p.actions.forEach(a=>{const li=safeText('li',a.name+' — '+a.method+' '+a.path+' · '+a.risk+' · '+a.description);ul.append(li)});
- const note=safeText('p','Aprobado para el catálogo. La instalación real, la conexión de credenciales y la ejecución de acciones todavía no están habilitadas.');note.className='warn';
- const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installedPlugins.includes(p.id)?'Quitar marca':'Simular instalación';btn.addEventListener('click',()=>{togglePluginInstall(p.id);openPluginDetail(p.id)});
+ const note=safeText('p','La instalación se guarda de forma segura en este dispositivo y comienza desactivada. Esta versión no ejecuta código ni llamadas externas del proveedor.');note.className='warn';
+ const btn=document.createElement('button');btn.className='btn primary';btn.textContent=installedPlugins.includes(p.id)?'Desinstalar':'Instalar desactivado';btn.addEventListener('click',async()=>{if(installedPlugins.includes(p.id))await uninstallPlugin(p.id);else await togglePluginInstall(p.id);openPluginDetail(p.id)});
  box.append(title,desc,provider,auth,actionsTitle,ul,note,btn);root.append(box);show('pluginDetail');
 }
 
@@ -363,7 +385,7 @@ async function loadPluginCatalog(){
   const data=await response.json();
   if(!response.ok||!data.ok||!Array.isArray(data.plugins))throw new Error(data.error||'No se pudo cargar el catálogo.');
   plugins=data.plugins.map(item=>({id:item.id,name:item.name,version:item.version,repository:item.repository,commitSha:item.commit_sha,approvedAt:item.approved_at,description:item.manifest.description,provider:item.manifest.provider,auth:item.manifest.auth,permissions:item.manifest.permissions||[],capabilities:item.manifest.capabilities||[],actions:item.manifest.actions||[],category:(item.manifest.categories||[])[0]||'General'}));
-  renderPlugins();n.textContent=plugins.length?'Catálogo actualizado: '+plugins.length+' Plugin(s) aprobado(s).':'Catálogo conectado. Todavía no hay Plugins aprobados.';n.className='notice show';
+  await loadInstalledPlugins();renderPlugins();n.textContent=plugins.length?'Catálogo actualizado: '+plugins.length+' Plugin(s) aprobado(s).':'Catálogo conectado. Todavía no hay Plugins aprobados.';n.className='notice show';
  }catch(error){n.textContent='No se pudo actualizar el catálogo: '+(error.message||'error de conexión');n.className='notice show';renderPlugins()}
 }
 document.getElementById('pluginSearch').addEventListener('input',renderPlugins);
