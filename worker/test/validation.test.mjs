@@ -359,3 +359,50 @@ test("Plugin admin review updates only a pending Plugin submission", async () =>
   assert.equal(response.status,200);
   assert.deepEqual(values,["rejected","Test rejection.",id]);
 });
+
+
+test("reads the public repository default branch from GitHub HTML", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('<meta name="octolytics-dimension-repository_default_branch" content="trunk" />', { status: 200 });
+  try {
+    const metadata = await _test.githubRepositoryMetadata("example", "public-repo");
+    assert.equal(metadata.default_branch, "trunk");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("resolves an immutable commit from the public Atom feed", async () => {
+  const originalFetch = globalThis.fetch;
+  const sha = "c".repeat(40);
+  globalThis.fetch = async () => new Response('<feed><entry><id>tag:github.com,2008:Grit::Commit/' + sha + '</id></entry></feed>', { status: 200 });
+  try {
+    assert.equal(await _test.resolveGitHubCommit("example", "public-repo", "main"), sha);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("reads raw files only from the pinned commit and enforces size limits", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /raw\.githubusercontent\.com\/example\/public-repo\//);
+    return new Response("declarative instructions", { status: 200 });
+  };
+  try {
+    assert.equal(await _test.readGitHubFile("example", "public-repo", "d".repeat(40), "instructions.md", 100), "declarative instructions");
+    await assert.rejects(() => _test.readGitHubFile("example", "public-repo", "d".repeat(40), "instructions.md", 5));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("rejects archived public repositories", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("This repository was archived by the owner", { status: 200 });
+  try {
+    await assert.rejects(() => _test.githubRepositoryMetadata("example", "archived-repo"), /archivado/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
