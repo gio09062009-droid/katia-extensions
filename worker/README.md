@@ -60,15 +60,16 @@ Archivo raíz: `katia.plugin.json`.
 Campos admitidos:
 - `provider`: nombre y sitio HTTPS opcional, sin credenciales.
 - `auth.type`: `none`, `oauth2` o `api_key`. No se admiten secretos en el manifiesto.
-- `permissions`, `categories`, `capabilities`: listas de texto limitadas.
-- `actions`: 1 a 30 acciones con ID único, descripción, método HTTP, ruta relativa y riesgo.
-- `entrypoint`: instrucciones declarativas internas `.md` o `.txt`.
+- Contrato canónico `apiVersion: "katia.plugin/v1"`, compartido con SDK, Store y Runtime. El formato histórico `manifest_version: "1.0"` sigue aceptado para conectores heredados.
+- `permissions`: lista de permisos declarados; las acciones canónicas usan `requiredPermissions` para declarar todos los permisos necesarios.
+- `actions`: IDs, nombres, descripciones y permisos requeridos. En el importador GitHub legado, las acciones canónicas se normalizan a GET/read por defecto y las instrucciones se leen desde `instructions.md` en la raíz.
+- El formato legado conserva `provider`, `auth`, `categories`, `capabilities`, acciones HTTP y `entrypoint`.
 
-Las rutas de acciones no aceptan dominios externos, query strings, fragmentos ni traversal. GET debe ser `read`; los demás métodos deben declararse `write`. Se rechazan campos desconocidos para evitar que se oculten credenciales o código.
+**Motor de ejecución (fase inicial):** `POST /api/plugins/execute` valida la identidad del dispositivo, que el Plugin siga aprobado, que esté instalado y activo, que la acción exista en el manifiesto y que todos sus permisos requeridos hayan sido concedidos. Se admiten listas `requiredPermissions` y el campo singular `permission` del formato legado. Las acciones de escritura exigen `confirmWrite: true`. El motor nunca toma dominios ni URLs desde el manifiesto.
 
-**Motor de ejecución (fase inicial):** `POST /api/plugins/execute` valida la identidad del dispositivo, que el Plugin siga aprobado, que esté instalado y activo, que la acción exista en el manifiesto y que su permiso haya sido concedido. Las acciones de escritura exigen `confirmWrite: true`. Cada acción puede declarar `permission`; si omite ese campo, solo se infiere cuando el Plugin declara exactamente un permiso. El motor nunca toma dominios ni URLs desde el manifiesto.
-
-Los adaptadores son una lista interna controlada por el Worker. **Google Calendar Reader** es el primer adaptador oficial de solo lectura: consulta los próximos eventos del calendario principal y devuelve únicamente título, inicio, fin, ubicación y estado. No acepta URLs de proveedor desde el manifiesto ni realiza escrituras.
+Los adaptadores son una lista interna controlada por el Worker:
+- **Open-Meteo**: condiciones actuales y pronóstico con host fijo `api.open-meteo.com`, coordenadas validadas, timeout y respuesta limitada. No admite URLs ni parámetros arbitrarios del cliente.
+- **Google Calendar Reader**: solo lectura del calendario principal, con OAuth y refresh token cifrado en D1. No crea, edita ni elimina eventos.
 
 ### Google Calendar (OAuth 2.0, solo lectura)
 
@@ -154,7 +155,7 @@ El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se 
 
 La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. La nueva ruta de ejecución reutiliza esta prueba y verifica el estado aprobado/activo y los permisos en D1 antes de considerar un adaptador. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
 
-La instalación registra el paquete declarativo; no ejecuta código del repositorio. La ruta de ejecución ya aplica controles, pero permanece cerrada con `501 ADAPTER_NOT_CONFIGURED` hasta que se habilite un adaptador oficial de proveedor. La conexión real y la gestión segura de credenciales requieren una fase de conectores/OAuth independiente.
+La instalación registra el paquete declarativo y comienza desactivada; no descarga ni ejecuta código del repositorio. La ruta de ejecución solo delega acciones a adaptadores oficiales compilados en el Worker. Open-Meteo y Google Calendar están implementados en esta rama; otros Plugins sin adaptador oficial siguen respondiendo `501 ADAPTER_NOT_CONFIGURED`. Los conectores requieren configuración y pruebas en staging antes de cualquier despliegue.
 
 ## Límites y seguridad
 
@@ -166,7 +167,7 @@ La instalación registra el paquete declarativo; no ejecuta código del reposito
 - Commit SHA fijado para evitar cambios de rama después de la revisión.
 - CORS público sin credenciales para rutas de catálogo, envío y prueba de dispositivo; CORS administrativo limitado al origen oficial de GitHub Pages.
 - Solo extensiones aprobadas aparecen en los catálogos públicos.
-- Sin ejecución de código externo, instalación de paquetes, acceso a credenciales ni llamadas genéricas a proveedores.
+- Sin ejecución de código externo, instalación de paquetes ni llamadas genéricas a proveedores. Los secretos OAuth solo los usa el adaptador oficial de Google Calendar y no se entregan a Plugins.
 - El motor rechaza acciones no declaradas, permisos no concedidos y escrituras sin confirmación.
 - Los adaptadores oficiales son internos y no pueden definir su host los manifiestos.
 - Moderación privada con secreto y panel visual en GitHub Pages.
