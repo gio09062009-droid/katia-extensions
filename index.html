@@ -340,9 +340,9 @@ function openPluginDetail(id){
  const auth=safeText('p','Autenticación: '+p.auth.type+' · Permisos: '+(p.permissions.join(', ')||'Ninguno'));auth.className='meta';
  const actionsTitle=safeText('h3',p.id==='google-calendar-reader'?'Acción disponible':'Acciones declaradas');
  const ul=document.createElement('ul');
- p.actions.forEach(a=>{const li=safeText('li',a.name+' — '+a.method+' · '+a.risk+' · '+a.description);ul.append(li)});
+ p.actions.forEach(a=>{const required=a.requiredPermissions||[a.permission].filter(Boolean);const li=safeText('li',a.name+' — '+a.method+' · '+a.risk+' · '+a.description+' · permisos: '+(required.join(', ')||'no especificados'));ul.append(li)});
  const note=safeText('p',p.id==='google-calendar-reader'?'Solo consulta eventos próximos. No puede crear, editar ni eliminar eventos. Tu autorización se guarda cifrada en el servidor.':'El Plugin se instala desactivado y solo puede utilizar los permisos que aceptes.');note.className='warn';
- const install=document.createElement('button');install.className='btn primary';install.textContent=isInstalled?'Desinstalar':'Instalar desactivado';
+ const install=document.createElement('button');install.className='btn primary';install.textContent=isInstalled?'Desinstalar':'Revisar permisos e instalar';
  install.addEventListener('click',async()=>{if(isInstalled)await uninstallPlugin(p.id);else await togglePluginInstall(p.id);openPluginDetail(p.id)});
  box.append(title,desc,provider,auth,actionsTitle,ul,note,install);
  if(isInstalled){
