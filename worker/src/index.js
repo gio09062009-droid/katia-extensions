@@ -325,10 +325,12 @@ function validatePluginManifest(m) {
   const ids = new Set();
   for (const a of m.actions) {
     if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("Cada acción debe ser un objeto.");
-    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk","permission"].includes(k)) throw new Error("Campo de acción no permitido.");
+    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk","permission","requiredPermissions"].includes(k)) throw new Error("Campo de acción no permitido.");
     if (typeof a.id !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}$/.test(a.id) || ids.has(a.id)) throw new Error("ID de acción inválido o repetido.");
     ids.add(a.id);
+    if (a.permission !== undefined && a.requiredPermissions !== undefined) throw new Error("Usá permission o requiredPermissions, no ambos.");
     if (a.permission !== undefined && (typeof a.permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(a.permission) || !m.permissions.includes(a.permission))) throw new Error("Cada permiso de acción debe estar declarado en permissions.");
+    if (a.requiredPermissions !== undefined && (!Array.isArray(a.requiredPermissions) || a.requiredPermissions.length < 1 || a.requiredPermissions.length > 20 || new Set(a.requiredPermissions).size !== a.requiredPermissions.length || a.requiredPermissions.some(permission => typeof permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission) || !m.permissions.includes(permission)))) throw new Error("Todos los permisos requeridos por la acción deben ser únicos y estar declarados en permissions.");
     if (typeof a.name !== "string" || !a.name.trim() || a.name.length > 80) throw new Error("Nombre de acción inválido.");
     if (typeof a.description !== "string" || !a.description.trim() || a.description.length > 300) throw new Error("Descripción de acción inválida.");
     if (!["GET","POST","PUT","PATCH","DELETE"].includes(a.method)) throw new Error("Método HTTP de acción no permitido.");
