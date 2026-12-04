@@ -2,6 +2,48 @@ const GOOGLE_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const GOOGLE_MAX_TOKEN_BYTES = 16 * 1024;
+const GOOGLE_MAX_EVENTS_BYTES = 64 * 1024;
+
+async function fetchJsonLimited(url, init, maxBytes = GOOGLE_MAX_EVENTS_BYTES, fetchImpl = fetch) {
+  let response;
+  try {
+    response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(8000) });
+  } catch {
+    throw new Error("GOOGLE_PROVIDER_UNAVAILABLE");
+  }
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) throw new Error("GOOGLE_PROVIDER_RESPONSE_TOO_LARGE");
+  const reader = response.body && response.body.getReader();
+  let body = "";
+  if (!reader) {
+    body = await response.text();
+    if (new TextEncoder().encode(body).byteLength > maxBytes) throw new Error("GOOGLE_PROVIDER_RESPONSE_TOO_LARGE");
+  } else {
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("GOOGLE_PROVIDER_RESPONSE_TOO_LARGE");
+      }
+      chunks.push(part.value);
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
+    try { body = new TextDecoder("utf-8", { fatal: true }).decode(merged); }
+    catch { throw new Error("GOOGLE_PROVIDER_INVALID_RESPONSE"); }
+  }
+  let data;
+  try { data = JSON.parse(body); }
+  catch { throw new Error("GOOGLE_PROVIDER_INVALID_RESPONSE"); }
+  return { response, data };
+}
+
 
 function b64url(bytes) {
   let binary = "";
@@ -101,12 +143,11 @@ export async function completeGoogleCalendarOAuth(env, url) {
       grant_type: "authorization_code",
       code_verifier: verifier
     });
-    const response = await fetch(GOOGLE_TOKEN_URL, {
+    const { response, data: token } = await fetchJsonLimited(GOOGLE_TOKEN_URL, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", "accept": "application/json" },
       body: form
-    });
-    const token = await response.json().catch(() => ({}));
+    }, GOOGLE_MAX_TOKEN_BYTES);
     if (!response.ok || typeof token.refresh_token !== "string" || !token.refresh_token) {
       return htmlPage("No se pudo guardar el acceso", "Google no devolvió un permiso de conexión renovable. Revisá el consentimiento y volvé a intentarlo.");
     }
@@ -124,7 +165,7 @@ async function getAccessToken(env, deviceId) {
   const row = await env.DB.prepare("SELECT refresh_token_ciphertext FROM google_calendar_connections WHERE device_id=?").bind(deviceId).first();
   if (!row) throw new Error("GOOGLE_CALENDAR_NOT_CONNECTED");
   const refreshToken = await unseal(row.refresh_token_ciphertext, env, "google-calendar-refresh:" + deviceId);
-  const response = await fetch(GOOGLE_TOKEN_URL, {
+  const { response, data: token } = await fetchJsonLimited(GOOGLE_TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", "accept": "application/json" },
     body: new URLSearchParams({
@@ -133,8 +174,7 @@ async function getAccessToken(env, deviceId) {
       refresh_token: refreshToken,
       grant_type: "refresh_token"
     })
-  });
-  const token = await response.json().catch(() => ({}));
+  }, GOOGLE_MAX_TOKEN_BYTES);
   if (!response.ok || typeof token.access_token !== "string") {
     if (response.status === 400 || response.status === 401) {
       await env.DB.prepare("DELETE FROM google_calendar_connections WHERE device_id=?").bind(deviceId).run();
@@ -159,8 +199,9 @@ export async function executeGoogleCalendarAction({ action, input, env, deviceId
     orderBy: "startTime",
     timeMin: new Date().toISOString()
   }).toString();
-  const response = await fetch(url, { headers: { authorization: "Bearer " + accessToken, accept: "application/json" } });
-  const data = await response.json().catch(() => ({}));
+  const { response, data } = await fetchJsonLimited(url, {
+    headers: { authorization: "Bearer " + accessToken, accept: "application/json" }
+  }, GOOGLE_MAX_EVENTS_BYTES);
   if (!response.ok) throw new Error("GOOGLE_CALENDAR_READ_FAILED");
   return {
     timeZone: data.timeZone || null,
@@ -175,4 +216,4 @@ export async function executeGoogleCalendarAction({ action, input, env, deviceId
   };
 }
 
-export const _googleCalendarTest = { b64url, fromB64url, htmlPage, GOOGLE_SCOPE };
+export const _googleCalendarTest = { b64url, fromB64url, htmlPage, fetchJsonLimited, GOOGLE_SCOPE, GOOGLE_MAX_TOKEN_BYTES, GOOGLE_MAX_EVENTS_BYTES };
