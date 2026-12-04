@@ -76,6 +76,54 @@ test("does not expose a generic or manifest-controlled network adapter", () => {
   assert.equal(getBuiltinAdapter("https://attacker.example"), null);
 });
 
+test("legacy registry accepts the canonical SDK v1 manifest and normalizes read-only defaults", () => {
+  const canonical = {
+    apiVersion: "katia.plugin/v1",
+    id: "katia.weather",
+    version: "0.1.0",
+    name: "Katia Weather",
+    description: "Weather information from user-confirmed coordinates.",
+    permissions: ["weather.forecast.read", "location.coordinates.use"],
+    actions: [{
+      id: "get.forecast",
+      name: "Get forecast",
+      description: "Read a forecast.",
+      requiredPermissions: ["weather.forecast.read", "location.coordinates.use"]
+    }]
+  };
+  const normalized = _test.validatePluginManifest(canonical);
+  assert.equal(normalized.apiVersion, "katia.plugin/v1");
+  assert.equal(normalized.provider.name, "Publicador de GitHub");
+  assert.equal(normalized.auth.type, "none");
+  assert.equal(normalized.entrypoint.path, "instructions.md");
+  assert.equal(normalized.actions[0].method, "GET");
+  assert.equal(normalized.actions[0].risk, "read");
+  assert.equal(normalized.actions[0].path, "/v1/actions/get-forecast");
+});
+
+test("canonical actions may explicitly require no permissions", () => {
+  const canonical = {
+    apiVersion: "katia.plugin/v1",
+    id: "public.weather",
+    version: "1.0.0",
+    name: "Public Weather",
+    description: "Public weather data.",
+    permissions: [],
+    actions: [{
+      id: "get.public",
+      name: "Get public data",
+      description: "Read public data.",
+      requiredPermissions: []
+    }]
+  };
+  const normalized = _test.validatePluginManifest(canonical);
+  const decision = validatePluginExecution(
+    { pluginId: "public.weather", actionId: "get.public" },
+    { manifest: normalized, grantedPermissions: [] }
+  );
+  assert.equal(decision.action.id, "get.public");
+});
+
 test("manifest validator accepts multiple requiredPermissions and rejects undeclared permissions", () => {
   const valid = {
     manifest_version: "1.0",
