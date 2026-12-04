@@ -1,0 +1,31 @@
+{
+  "manifest_version": "1.0",
+  "id": "katia-import-smoke-20261204",
+  "name": "Katia Import Smoke Test",
+  "version": "0.0.1",
+  "description": "Plugin de prueba técnica para verificar el envío desde GitHub a revisión. No ejecuta acciones reales.",
+  "provider": {
+    "name": "Gio Digital",
+    "website": "https://github.com/gio09062009-droid"
+  },
+  "auth": {
+    "type": "none"
+  },
+  "permissions": [],
+  "categories": ["utility"],
+  "capabilities": ["plugin.import.validation"],
+  "actions": [
+    {
+      "id": "check-import",
+      "name": "Comprobar importación",
+      "description": "Acción declarativa sin ejecución, usada únicamente para validar el manifiesto.",
+      "method": "GET",
+      "path": "/health",
+      "risk": "read"
+    }
+  ],
+  "entrypoint": {
+    "type": "declarative",
+    "path": "instructions.md"
+  }
+}
