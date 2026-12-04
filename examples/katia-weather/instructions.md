@@ -15,19 +15,16 @@ Permitir que Katia consulte condiciones actuales y pronósticos meteorológicos 
 
 ## Acción declarada
 
-- ID: get-forecast
-- Método: GET
-- Ruta declarativa: /v1/forecast
-- Riesgo: read
-- Permisos declarados: weather.current.read, weather.forecast.read, location.coordinates.use
+- `get-current`: requiere `weather.current.read` y `location.coordinates.use`.
+- `get-forecast`: requiere `weather.forecast.read` y `location.coordinates.use`.
+- Ambas acciones son GET de solo lectura; el adaptador fija el host y los parámetros permitidos.
 
 ## Datos de entrada previstos
 
 - latitude: número decimal entre -90 y 90.
 - longitude: número decimal entre -180 y 180.
-- current: variables meteorológicas actuales solicitadas.
-- daily: variables de pronóstico diario solicitadas.
-- timezone: zona horaria solicitada; preferir una zona explícita o el valor documentado por el proveedor.
+- `forecastDays`: entero entre 1 y 7, solo para el pronóstico.
+- El adaptador selecciona los campos meteorológicos y la zona horaria de forma fija; el usuario no puede enviar URL, host ni parámetros arbitrarios.
 
 La ubicación debe ser elegida o confirmada por el usuario. No se debe solicitar ni almacenar ubicación precisa en segundo plano.
 
@@ -42,9 +39,7 @@ La ubicación debe ser elegida o confirmada por el usuario. No se debe solicitar
 
 ## Límites actuales
 
-Este paquete es una declaración de metadatos para revisión. No contiene código ejecutable, no realiza solicitudes HTTP y no está conectado a Katia AI.
-
-La ruta declarada es relativa. Antes de implementar un adaptador real, se debe fijar explícitamente el host permitido del proveedor, los parámetros permitidos, los límites de respuesta y las reglas de privacidad. La existencia de este manifiesto no autoriza solicitudes externas ni concede permisos al Plugin.
+Este paquete declara metadatos para revisión. El adaptador Open-Meteo de la rama experimental usa exclusivamente `https://api.open-meteo.com/v1/forecast`, parámetros fijos, coordenadas validadas y un límite de respuesta. No se ejecuta código del repositorio ni se permite elegir un destino de red.
 
 ## Estado
 
