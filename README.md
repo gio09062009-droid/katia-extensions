@@ -91,10 +91,12 @@ El secreto inicial se generó automáticamente y Cloudflare no permite leerlo. A
 
 ## Límites actuales (importante)
 
-- Las marcas de instalar/desinstalar son **simulaciones locales**. No descargan, instalan, ejecutan ni conectan una extensión a Katia AI.
-- El panel visual privado de moderación está implementado, pero requiere configurar el secreto administrativo propio para iniciar sesión.
-- No hay almacenamiento de credenciales de terceros ni conectores de proveedores habilitados. El motor de ejecución está preparado y bloquea acciones sin adaptador oficial.
-- No hay cuentas, sincronización entre dispositivos ni sincronización visitante/registrado.
+- Las instalaciones se registran en D1 por dispositivo y comienzan desactivadas. No descargan ni ejecutan código de repositorios.
+- La ejecución solo se delega a adaptadores oficiales fijados en el Worker. No existe un runtime para ejecutar código arbitrario de terceros.
+- Google Calendar cifra el refresh token con AES-GCM antes de guardarlo en D1; nunca lo guarda en el navegador ni en el manifiesto. Requiere secretos OAuth y migraciones configuradas en staging antes de usarlo.
+- Open-Meteo no requiere credenciales y solo consulta el endpoint fijo de pronóstico con coordenadas confirmadas.
+- El panel visual privado de moderación requiere configurar el secreto administrativo propio para iniciar sesión.
+- No hay cuentas de usuario ni sincronización de instalaciones entre dispositivos.
 - Todos los Plugins serán gratuitos, según la decisión del proyecto.
 - No se han modificado `katia-braine`, `katia-skills`, la D1 antigua ni el sitio de producción de Katia AI.
 
