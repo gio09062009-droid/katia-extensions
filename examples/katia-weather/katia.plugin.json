@@ -1,37 +1,19 @@
 {
-  "manifest_version": "1.0",
+  "apiVersion": "katia.plugin/v1",
   "id": "katia-weather",
-  "name": "Katia Weather",
   "version": "0.1.0",
+  "name": "Katia Weather",
   "description": "Plugin de demostración para consultar condiciones meteorológicas y pronósticos.",
-  "provider": {
-    "name": "Open-Meteo",
-    "website": "https://open-meteo.com"
-  },
-  "auth": {
-    "type": "none"
-  },
   "permissions": [
     "weather.current.read",
     "weather.forecast.read",
     "location.coordinates.use"
-  ],
-  "categories": [
-    "weather",
-    "utilities"
-  ],
-  "capabilities": [
-    "weather.current",
-    "weather.forecast"
   ],
   "actions": [
     {
       "id": "get-current",
       "name": "Consultar condiciones actuales",
       "description": "Lee las condiciones actuales para coordenadas confirmadas por el usuario.",
-      "method": "GET",
-      "path": "/v1/forecast",
-      "risk": "read",
       "requiredPermissions": [
         "weather.current.read",
         "location.coordinates.use"
@@ -41,17 +23,10 @@
       "id": "get-forecast",
       "name": "Consultar pronóstico",
       "description": "Lee el pronóstico diario para coordenadas confirmadas por el usuario.",
-      "method": "GET",
-      "path": "/v1/forecast",
-      "risk": "read",
       "requiredPermissions": [
         "weather.forecast.read",
         "location.coordinates.use"
       ]
     }
-  ],
-  "entrypoint": {
-    "type": "declarative",
-    "path": "instructions.md"
-  }
+  ]
 }
