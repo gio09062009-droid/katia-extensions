@@ -472,6 +472,27 @@ document.getElementById('pluginSearch').addEventListener('input',renderPlugins);
 document.getElementById('openPluginImport').addEventListener('click',()=>show('pluginImport'));
 function pluginImportMessage(message,good=false){const el=document.getElementById('pluginImportStatus');el.textContent=message;el.className='notice show'+(good?' good':'')}
 function validatePluginClient(m){
+ if(m&&typeof m==='object'&&!Array.isArray(m)&&m.apiVersion==='katia.plugin/v1'){
+  const allowed=['apiVersion','id','version','name','description','permissions','actions'];
+  if(Object.keys(m).some(k=>!allowed.includes(k)))throw new Error('El manifiesto katia.plugin/v1 contiene campos no permitidos.');
+  if(typeof m.id!=='string'||!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(m.id))throw new Error('ID de Plugin no válido.');
+  if(typeof m.version!=='string'||!/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$/.test(m.version))throw new Error('Versión semver inválida.');
+  if(typeof m.name!=='string'||!m.name.trim()||m.name.length>100||typeof m.description!=='string'||!m.description.trim()||m.description.length>500)throw new Error('Nombre o descripción inválidos.');
+  if(!Array.isArray(m.permissions)||m.permissions.length>100||new Set(m.permissions).size!==m.permissions.length||m.permissions.some(p=>typeof p!=='string'||p.length>128||!/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(p)))throw new Error('Lista de permisos inválida.');
+  if(!Array.isArray(m.actions)||m.actions.length<1||m.actions.length>50)throw new Error('El Plugin debe declarar entre 1 y 50 acciones.');
+  const ids=new Set();
+  m.actions.forEach(a=>{
+   if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>!['id','name','description','requiredPermissions'].includes(k)))throw new Error('Acción inválida o con campos no permitidos.');
+   if(typeof a.id!=='string'||!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(a.id)||ids.has(a.id))throw new Error('ID de acción inválido o repetido.');
+   ids.add(a.id);
+   if(typeof a.name!=='string'||!a.name.trim()||a.name.length>100||typeof a.description!=='string'||!a.description.trim()||a.description.length>500)throw new Error('Nombre o descripción de acción inválidos.');
+   if(!Array.isArray(a.requiredPermissions)||a.requiredPermissions.length>100||new Set(a.requiredPermissions).size!==a.requiredPermissions.length||a.requiredPermissions.some(p=>typeof p!=='string'||p.length>128||!/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(p)||!m.permissions.includes(p)))throw new Error('Permisos requeridos por la acción inválidos.');
+   a.method='GET';a.path='/v1/actions/'+a.id.replace(/\\./g,'-');a.risk='read';
+  });
+  m.provider={name:'Publicador de GitHub'};m.auth={type:'none'};m.categories=[];m.capabilities=[];m.entrypoint={type:'declarative',path:'instructions.md'};
+  return m;
+ }
+
  const allowed=['manifest_version','id','name','version','description','provider','auth','permissions','categories','capabilities','actions','entrypoint'];
  if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!allowed.includes(k)))throw new Error('El manifiesto contiene campos no permitidos.');
  if(m.manifest_version!=='1.0'||typeof m.id!=='string'||!/^[a-z0-9][a-z0-9-]{2,79}$/.test(m.id))throw new Error('Versión o ID de Plugin no válido.');
@@ -484,6 +505,9 @@ function validatePluginClient(m){
  if(!Array.isArray(m.actions)||m.actions.length<1||m.actions.length>30)throw new Error('El Plugin debe declarar entre 1 y 30 acciones.');
  const ids=new Set();for(const a of m.actions){if(!a||typeof a!=='object'||Object.keys(a).some(k=>!['id','name','description','method','path','risk','permission','requiredPermissions'].includes(k)))throw new Error('Una acción contiene campos no permitidos.');if(typeof a.id!=='string'||!/^[a-z0-9][a-z0-9-]{1,49}$/.test(a.id)||ids.has(a.id))throw new Error('ID de acción inválido o repetido.');ids.add(a.id);if(typeof a.name!=='string'||!a.name.trim()||a.name.length>80||typeof a.description!=='string'||!a.description.trim()||a.description.length>300)throw new Error('Nombre o descripción de acción inválidos.');if(!['GET','POST','PUT','PATCH','DELETE'].includes(a.method))throw new Error('Método HTTP no permitido.');if(typeof a.path!=='string'||a.path.length>160||!a.path.startsWith('/')||a.path.startsWith('//')||!/^\/[A-Za-z0-9._~/-]*$/.test(a.path)||a.path.split('/').some(x=>x==='.'||x==='..'))throw new Error('Ruta de acción no permitida.');if(!['read','write'].includes(a.risk)||(a.method==='GET'&&a.risk!=='read')||(a.method!=='GET'&&a.risk!=='write'))throw new Error('El riesgo debe coincidir con el método HTTP.');if(a.permission!==undefined&&a.requiredPermissions!==undefined)throw new Error('Usá permission o requiredPermissions, no ambos.');if(a.permission!==undefined&&(typeof a.permission!=='string'||!/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(a.permission)||!m.permissions.includes(a.permission)))throw new Error('El permiso de acción debe estar declarado en permissions.');if(a.requiredPermissions!==undefined&&(!Array.isArray(a.requiredPermissions)||a.requiredPermissions.length<1||a.requiredPermissions.length>20||new Set(a.requiredPermissions).size!==a.requiredPermissions.length||a.requiredPermissions.some(p=>typeof p!=='string'||!/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(p)||!m.permissions.includes(p))))throw new Error('Todos los permisos requeridos por la acción deben estar declarados en permissions.')}
  if(!m.entrypoint||m.entrypoint.type!=='declarative'||typeof m.entrypoint.path!=='string'||m.entrypoint.path.startsWith('/')||m.entrypoint.path.split('/').some(x=>!x||x==='.'||x==='..'||x.includes('\\'))||!/\.(md|txt)$/i.test(m.entrypoint.path))throw new Error('El punto de entrada debe ser una ruta interna .md o .txt.');
+ return m;
+}
+
  return m;
 }
 function renderPluginImportReport(m,instructions,owner,repo,branch){
