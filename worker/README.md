@@ -1,4 +1,4 @@
-# Katia Extensions API v0.2.0
+# Katia Extensions API v0.4.0
 
 API independiente para los motores de **Skills** y **Plugins** de Katia Extensions. Comparte Worker, D1 y autenticación administrativa, pero conserva validadores, rutas, tablas y límites de envío separados.
 
@@ -43,6 +43,7 @@ Ambas tablas guardan una instantánea fijada a un commit SHA de GitHub. Estados:
 | PATCH | `/api/admin/submissions/{id}` | Bearer token | Aprueba/rechaza una Skill |
 | POST | `/api/plugins/submit` | Público + limitador Plugins | Valida y registra un Plugin |
 | GET | `/api/plugins/catalog` | Público | Lista solo Plugins aprobados |
+| POST | `/api/plugins/execute` | Prueba ECDSA + Plugin instalado/activo | Valida acción y permisos; requiere adaptador oficial |
 | GET | `/api/admin/plugin-submissions?status=pending_review` | Bearer token | Lista envíos de Plugins |
 | PATCH | `/api/admin/plugin-submissions/{id}` | Bearer token | Aprueba/rechaza un Plugin |
 
@@ -59,13 +60,37 @@ Archivo raíz: `katia.plugin.json`.
 Campos admitidos:
 - `provider`: nombre y sitio HTTPS opcional, sin credenciales.
 - `auth.type`: `none`, `oauth2` o `api_key`. No se admiten secretos en el manifiesto.
-- `permissions`, `categories`, `capabilities`: listas de texto limitadas.
-- `actions`: 1 a 30 acciones con ID único, descripción, método HTTP, ruta relativa y riesgo.
-- `entrypoint`: instrucciones declarativas internas `.md` o `.txt`.
+- Contrato canónico `apiVersion: "katia.plugin/v1"`, compartido con SDK, Store y Runtime. El formato histórico `manifest_version: "1.0"` sigue aceptado para conectores heredados.
+- `permissions`: lista de permisos declarados; las acciones canónicas usan `requiredPermissions` para declarar todos los permisos necesarios.
+- `actions`: IDs, nombres, descripciones y permisos requeridos. En el importador GitHub legado, las acciones canónicas se normalizan a GET/read por defecto y las instrucciones se leen desde `instructions.md` en la raíz.
+- El formato legado conserva `provider`, `auth`, `categories`, `capabilities`, acciones HTTP y `entrypoint`.
 
-Las rutas de acciones no aceptan dominios externos, query strings, fragmentos ni traversal. GET debe ser `read`; los demás métodos deben declararse `write`. Se rechazan campos desconocidos para evitar que se oculten credenciales o código.
+**Motor de ejecución (fase inicial):** `POST /api/plugins/execute` valida la identidad del dispositivo, que el Plugin siga aprobado, que esté instalado y activo, que la acción exista en el manifiesto y que todos sus permisos requeridos hayan sido concedidos. Se admiten listas `requiredPermissions` y el campo singular `permission` del formato legado. Las acciones de escritura exigen `confirmWrite: true`. El motor nunca toma dominios ni URLs desde el manifiesto.
 
-**El motor actual no ejecuta las acciones ni realiza llamadas a proveedores.** Solo valida y guarda las declaraciones para revisión humana.
+Los adaptadores son una lista interna controlada por el Worker:
+- **Open-Meteo**: condiciones actuales y pronóstico con host fijo `api.open-meteo.com`, coordenadas validadas, timeout y respuesta limitada. No admite URLs ni parámetros arbitrarios del cliente.
+- **Google Calendar Reader**: solo lectura del calendario principal, con OAuth y refresh token cifrado en D1. No crea, edita ni elimina eventos.
+
+### Google Calendar (OAuth 2.0, solo lectura)
+
+Rutas:
+- `POST /api/plugins/google-calendar/connect`: requiere prueba ECDSA del dispositivo, Plugin `google-calendar-reader` instalado y activo, y permiso `calendar.read`. Devuelve una URL de autorización de Google.
+- `GET /oauth/google/callback`: callback OAuth fijo del Worker.
+- `POST /api/plugins/execute` con `pluginId: "google-calendar-reader"` y `actionId: "list-events"`: consulta hasta 20 eventos próximos.
+
+El conector usa exclusivamente el scope `https://www.googleapis.com/auth/calendar.readonly`. El refresh token se cifra con AES-GCM antes de guardarse en D1; la clave de cifrado y el secreto OAuth solo existen como secretos/variables privadas del Worker. La verificación usa `state`, PKCE S256, expiración de 10 minutos y callback fijo; el navegador nunca recibe tokens.
+
+Secretos/variables requeridos en Cloudflare:
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET` (secreto)
+- `GOOGLE_REDIRECT_URI` (debe coincidir exactamente con la URI registrada en Google)
+- `GOOGLE_TOKEN_ENCRYPTION_KEY` (secreto: 32 bytes aleatorios codificados en base64url)
+
+Callback recomendado: `https://katia-extensions-skills-api.gio09062009.workers.dev/oauth/google/callback`.
+
+Aplicar la migración `0004_google_calendar.sql` antes de desplegar. No desplegar hasta configurar los cuatro valores y revisar el OAuth consent screen. En modo externo de prueba de Google, solo las cuentas añadidas como test users pueden autorizar y los refresh tokens expiran a los 7 días; para uso público se requiere completar el proceso de publicación/verificación que corresponda. No se debe activar facturación ni cambiar el proyecto al nivel Scaled: mantener Google Workspace API en Standard Tier.
+
+El manifiesto de referencia está en `examples/google-calendar-reader/`. Para instalarlo desde el catálogo, publicarlo como Plugin oficial mediante el flujo de revisión y aprobarlo. No se habilita automáticamente por existir el archivo de ejemplo.
 
 Ejemplo: [examples/plugin/katia.plugin.json](../examples/plugin/katia.plugin.json).
 
@@ -128,9 +153,9 @@ El secreto inicial `ADMIN_TOKEN` fue generado automáticamente y su valor no se 
 
 ## Instalación de Plugins
 
-La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
+La API de Plugins incorpora rutas protegidas por prueba de dispositivo ECDSA P-256, con desafíos de 120 segundos, firma vinculada al método, ruta y contenido de cada acción, y uso único. La nueva ruta de ejecución reutiliza esta prueba y verifica el estado aprobado/activo y los permisos en D1 antes de considerar un adaptador. Las instalaciones se guardan en D1 por dispositivo y Plugin; solo se permiten versiones aprobadas y permisos incluidos en el manifiesto. Toda instalación empieza desactivada. Se puede listar, activar, desactivar y desinstalar. La clave privada permanece en IndexedDB del navegador.
 
-La instalación registra y habilita el paquete declarativo; no ejecuta código del repositorio ni realiza llamadas a los proveedores. La ejecución real de acciones externas y la gestión segura de credenciales requieren una fase de conectores/OAuth independiente.
+La instalación registra el paquete declarativo y comienza desactivada; no descarga ni ejecuta código del repositorio. La ruta de ejecución solo delega acciones a adaptadores oficiales compilados en el Worker. Open-Meteo y Google Calendar están implementados en esta rama; otros Plugins sin adaptador oficial siguen respondiendo `501 ADAPTER_NOT_CONFIGURED`. Los conectores requieren configuración y pruebas en staging antes de cualquier despliegue.
 
 ## Límites y seguridad
 
@@ -142,7 +167,9 @@ La instalación registra y habilita el paquete declarativo; no ejecuta código d
 - Commit SHA fijado para evitar cambios de rama después de la revisión.
 - CORS público sin credenciales para rutas de catálogo, envío y prueba de dispositivo; CORS administrativo limitado al origen oficial de GitHub Pages.
 - Solo extensiones aprobadas aparecen en los catálogos públicos.
-- Sin ejecución de código, instalación de paquetes, acceso a credenciales ni llamadas a proveedores.
+- Sin ejecución de código externo, instalación de paquetes ni llamadas genéricas a proveedores. Los secretos OAuth solo los usa el adaptador oficial de Google Calendar y no se entregan a Plugins.
+- El motor rechaza acciones no declaradas, permisos no concedidos y escrituras sin confirmación.
+- Los adaptadores oficiales son internos y no pueden definir su host los manifiestos.
 - Moderación privada con secreto y panel visual en GitHub Pages.
 - El contenido enviado es no confiable y debe revisarse antes de aprobarlo.
 

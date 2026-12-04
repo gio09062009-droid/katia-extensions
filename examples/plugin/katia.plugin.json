@@ -27,7 +27,8 @@
       "description": "Declara una acción de lectura de eventos de calendario.",
       "method": "GET",
       "path": "/v1/events",
-      "risk": "read"
+      "risk": "read",
+      "permission": "calendar.read"
     }
   ],
   "entrypoint": {

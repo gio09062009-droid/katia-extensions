@@ -1,0 +1,38 @@
+{
+  "manifest_version": "1.0",
+  "id": "google-calendar-reader",
+  "name": "Google Calendar Reader",
+  "version": "1.0.0",
+  "description": "Consulta eventos próximos de Google Calendar. Solo lectura.",
+  "provider": {
+    "name": "Google",
+    "website": "https://calendar.google.com"
+  },
+  "auth": {
+    "type": "oauth2"
+  },
+  "permissions": [
+    "calendar.read"
+  ],
+  "categories": [
+    "productivity"
+  ],
+  "capabilities": [
+    "calendar.events.list"
+  ],
+  "actions": [
+    {
+      "id": "list-events",
+      "name": "Listar próximos eventos",
+      "description": "Consulta los próximos eventos del calendario principal.",
+      "method": "GET",
+      "path": "/calendar/v3/calendars/primary/events",
+      "risk": "read",
+      "permission": "calendar.read"
+    }
+  ],
+  "entrypoint": {
+    "type": "declarative",
+    "path": "instructions.md"
+  }
+}

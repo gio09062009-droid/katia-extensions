@@ -1,3 +1,6 @@
+import { validatePluginExecution, getBuiltinAdapter } from "./plugin-engine.js";
+import { beginGoogleCalendarOAuth, completeGoogleCalendarOAuth } from "./google-calendar.js";
+
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_INSTRUCTIONS_BYTES = 256 * 1024;
 const BUILTIN_ORIGINS = new Set(["https://gio09062009-droid.github.io"]);
@@ -294,8 +297,49 @@ async function adminReview(request, env, id) {
 
 
 const PLUGIN_KEYS = new Set(["manifest_version","id","name","version","description","provider","auth","permissions","categories","capabilities","actions","entrypoint"]);
+const CANONICAL_PLUGIN_KEYS = ["apiVersion","id","version","name","description","permissions","actions"];
+function validateCanonicalPluginManifest(m) {
+  for (const key of Object.keys(m)) if (!CANONICAL_PLUGIN_KEYS.includes(key)) throw new Error("Campo no permitido en el manifiesto katia.plugin/v1: " + key);
+  if (m.apiVersion !== "katia.plugin/v1") throw new Error("Versión de API de Plugin no compatible.");
+  if (typeof m.id !== "string" || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(m.id)) throw new Error("ID de Plugin inválido.");
+  if (typeof m.name !== "string" || !m.name.trim() || m.name.length > 100) throw new Error("Nombre de Plugin inválido.");
+  if (typeof m.version !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
+  if (typeof m.description !== "string" || !m.description.trim() || m.description.length > 500) throw new Error("Descripción de Plugin inválida.");
+  if (!Array.isArray(m.permissions) || m.permissions.length > 100 || new Set(m.permissions).size !== m.permissions.length ||
+      m.permissions.some(permission => typeof permission !== "string" || permission.length > 128 || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission))) {
+    throw new Error("Lista de permisos del Plugin inválida.");
+  }
+  if (!Array.isArray(m.actions) || m.actions.length < 1 || m.actions.length > 50) throw new Error("El Plugin debe declarar entre 1 y 50 acciones.");
+  const ids = new Set();
+  for (const action of m.actions) {
+    if (!action || typeof action !== "object" || Array.isArray(action)) throw new Error("Cada acción debe ser un objeto.");
+    for (const key of Object.keys(action)) if (!["id","name","description","requiredPermissions"].includes(key)) throw new Error("Campo de acción no permitido: " + key);
+    if (typeof action.id !== "string" || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(action.id) || ids.has(action.id)) throw new Error("ID de acción inválido o repetido.");
+    ids.add(action.id);
+    if (typeof action.name !== "string" || !action.name.trim() || action.name.length > 100) throw new Error("Nombre de acción inválido.");
+    if (typeof action.description !== "string" || !action.description.trim() || action.description.length > 500) throw new Error("Descripción de acción inválida.");
+    if (!Array.isArray(action.requiredPermissions) || action.requiredPermissions.length > 100 ||
+        new Set(action.requiredPermissions).size !== action.requiredPermissions.length ||
+        action.requiredPermissions.some(permission => typeof permission !== "string" || permission.length > 128 ||
+          !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission) || !m.permissions.includes(permission))) {
+      throw new Error("Permisos requeridos por la acción inválidos o no declarados.");
+    }
+    // The legacy GitHub importer is declarative and read-only by default.
+    // Provider-specific adapters are selected server-side, never from the manifest.
+    action.method = "GET";
+    action.path = "/v1/actions/" + action.id.replace(/\./g, "-");
+    action.risk = "read";
+  }
+  m.provider = { name: "Publicador de GitHub" };
+  m.auth = { type: "none" };
+  m.categories = [];
+  m.capabilities = [];
+  m.entrypoint = { type: "declarative", path: "instructions.md" };
+  return m;
+}
 function validatePluginManifest(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error("El manifiesto del Plugin debe ser un objeto JSON.");
+  if (m.apiVersion === "katia.plugin/v1") return validateCanonicalPluginManifest(m);
   for (const k of Object.keys(m)) if (!PLUGIN_KEYS.has(k)) throw new Error("Campo no permitido en el manifiesto del Plugin: " + k);
   if (m.manifest_version !== "1.0") throw new Error("Versión de manifiesto de Plugin no compatible.");
   if (typeof m.id !== "string" || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(m.id)) throw new Error("ID de Plugin inválido.");
@@ -322,9 +366,12 @@ function validatePluginManifest(m) {
   const ids = new Set();
   for (const a of m.actions) {
     if (!a || typeof a !== "object" || Array.isArray(a)) throw new Error("Cada acción debe ser un objeto.");
-    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk"].includes(k)) throw new Error("Campo de acción no permitido.");
+    for (const k of Object.keys(a)) if (!["id","name","description","method","path","risk","permission","requiredPermissions"].includes(k)) throw new Error("Campo de acción no permitido.");
     if (typeof a.id !== "string" || !/^[a-z0-9][a-z0-9-]{1,49}$/.test(a.id) || ids.has(a.id)) throw new Error("ID de acción inválido o repetido.");
     ids.add(a.id);
+    if (a.permission !== undefined && a.requiredPermissions !== undefined) throw new Error("Usá permission o requiredPermissions, no ambos.");
+    if (a.permission !== undefined && (typeof a.permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(a.permission) || !m.permissions.includes(a.permission))) throw new Error("Cada permiso de acción debe estar declarado en permissions.");
+    if (a.requiredPermissions !== undefined && (!Array.isArray(a.requiredPermissions) || a.requiredPermissions.length > 100 || new Set(a.requiredPermissions).size !== a.requiredPermissions.length || a.requiredPermissions.some(permission => typeof permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission) || !m.permissions.includes(permission)))) throw new Error("Todos los permisos requeridos por la acción deben ser únicos y estar declarados en permissions.");
     if (typeof a.name !== "string" || !a.name.trim() || a.name.length > 80) throw new Error("Nombre de acción inválido.");
     if (typeof a.description !== "string" || !a.description.trim() || a.description.length > 300) throw new Error("Descripción de acción inválida.");
     if (!["GET","POST","PUT","PATCH","DELETE"].includes(a.method)) throw new Error("Método HTTP de acción no permitido.");
@@ -433,7 +480,7 @@ async function pluginIdentityChallenge(request, env) {
   if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
   let body;
   try{body=await readJsonLimited(request,4096);}catch{return json({ok:false,error:"JSON inválido."},400);}
-  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall"];
+  const allowed=["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall","/api/plugins/execute","/api/plugins/google-calendar/connect"];
   if(!body||typeof body.publicKeySpki!=="string"||body.publicKeySpki.length>1024||
      !allowed.includes(body.targetPath)||!body.payload||typeof body.payload!=="object"||Array.isArray(body.payload)) {
     return json({ok:false,error:"La identidad o acción solicitada no es válida."},400);
@@ -481,6 +528,30 @@ async function verifyPluginDevice(env, path, payload) {
     return {error:"No se pudo verificar la identidad del dispositivo.",status:401};
   }
 }
+async function beginGoogleCalendarConnect(request, env) {
+  if (!env.DB || !env.PLUGIN_SUBMISSION_LIMITER) return json({ ok:false, error:"El servicio de conexión no está disponible." },503);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const limit=await env.PLUGIN_SUBMISSION_LIMITER.limit({key:"google-calendar-connect:"+ip});
+  if(!limit.success)return json({ok:false,error:"Demasiadas solicitudes. Intentá más tarde."},429);
+  let body;
+  try{body=await readJsonLimited(request,8192);}catch{return json({ok:false,error:"JSON inválido."},400);}
+  const auth=await verifyPluginDevice(env,"/api/plugins/google-calendar/connect",body);
+  if(auth.error)return json({ok:false,error:auth.error},auth.status);
+  const installed=await env.DB.prepare(
+    "SELECT i.granted_permissions_json,i.status FROM plugin_installs i JOIN plugin_submissions s ON s.plugin_id=i.plugin_id AND s.plugin_version=i.plugin_version AND s.commit_sha=i.commit_sha AND s.status='approved' WHERE i.device_id=? AND i.plugin_id='google-calendar-reader' LIMIT 1"
+  ).bind(auth.deviceId).first();
+  if(!installed || installed.status!=="enabled")return json({ok:false,error:"Instalá y activá primero el Plugin Google Calendar Reader."},403);
+  let granted;
+  try{granted=JSON.parse(installed.granted_permissions_json);}catch{return json({ok:false,error:"No se pudieron validar los permisos."},500);}
+  if(!Array.isArray(granted)||!granted.includes("calendar.read"))return json({ok:false,error:"No se concedió el permiso calendar.read."},403);
+  try {
+    const authorizationUrl=await beginGoogleCalendarOAuth(env,auth.deviceId);
+    return json({ok:true,authorizationUrl,expiresIn:600});
+  } catch(error) {
+    return json({ok:false,error:error.message||"No se pudo iniciar la conexión."},503);
+  }
+}
+
 async function handlePluginInstallRoute(request,env,path) {
   if(!env.DB||!env.PLUGIN_SUBMISSION_LIMITER)return json({ok:false,error:"El servicio de instalación no está configurado."},503);
   const ip=request.headers.get("CF-Connecting-IP")||"unknown";
@@ -527,7 +598,48 @@ async function handlePluginInstallRoute(request,env,path) {
   return json({ok:false,error:"Ruta de instalación no encontrada."},404);
 }
 
-export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize, verifyPluginDevice, pluginB64UrlEncode };
+
+async function executePluginAction(request, env) {
+  if (!env.DB || !env.PLUGIN_SUBMISSION_LIMITER) return json({ ok:false, error:"El motor de Plugins no está configurado." },503);
+  const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  const limit=await env.PLUGIN_SUBMISSION_LIMITER.limit({key:"plugin-execute:"+ip});
+  if(!limit.success)return json({ok:false,error:"Demasiadas ejecuciones. Intentá más tarde."},429);
+  let body;
+  try{body=await readJsonLimited(request,12288);}catch(e){return json({ok:false,error:e.message==="La solicitud es demasiado grande."?e.message:"JSON inválido."},e.message==="La solicitud es demasiado grande."?413:400);}
+  const input=validatePluginExecution(body);
+  if(input.error)return json({ok:false,error:input.error},400);
+  const auth=await verifyPluginDevice(env,"/api/plugins/execute",body);
+  if(auth.error)return json({ok:false,error:auth.error},auth.status);
+  const row=await env.DB.prepare(
+    "SELECT i.granted_permissions_json,i.status,s.manifest_json FROM plugin_installs i JOIN plugin_submissions s ON s.plugin_id=i.plugin_id AND s.plugin_version=i.plugin_version AND s.commit_sha=i.commit_sha AND s.status='approved' WHERE i.device_id=? AND i.plugin_id=? LIMIT 1"
+  ).bind(auth.deviceId,input.pluginId).first();
+  if(!row)return json({ok:false,error:"El Plugin no está instalado o ya no está aprobado."},404);
+  if(row.status!=="enabled")return json({ok:false,error:"El Plugin está desactivado."},403);
+  let manifest,granted;
+  try{manifest=JSON.parse(row.manifest_json);granted=JSON.parse(row.granted_permissions_json);}catch{return json({ok:false,error:"No se pudo validar la configuración del Plugin."},500);}
+  const decision=validatePluginExecution(body,{manifest,grantedPermissions:granted});
+  if(decision.error)return json({ok:false,error:decision.error},decision.status||403);
+  const adapter=getBuiltinAdapter(input.pluginId);
+  if(!adapter)return json({ok:false,error:"Este Plugin todavía no tiene un conector oficial habilitado.",code:"ADAPTER_NOT_CONFIGURED",pluginId:input.pluginId,actionId:input.actionId},501);
+  // Provider calls are intentionally delegated only to a reviewed built-in adapter.
+  try {
+    const result=await adapter.execute({action:decision.action,input:input.input,env,deviceId:auth.deviceId});
+    return json({ok:true,pluginId:input.pluginId,actionId:input.actionId,result});
+  } catch(error) {
+    const code=String(error?.message||"");
+    if(code==="GOOGLE_CALENDAR_NOT_CONNECTED")return json({ok:false,error:"Conectá tu cuenta de Google Calendar primero.",code:"AUTH_REQUIRED"},409);
+    if(code==="GOOGLE_CALENDAR_RECONNECT_REQUIRED")return json({ok:false,error:"La conexión con Google venció. Volvé a conectar tu cuenta.",code:"RECONNECT_REQUIRED"},409);
+    if(code==="GOOGLE_TOKEN_REFRESH_FAILED")return json({ok:false,error:"Google no pudo renovar el acceso temporal.",code:"PROVIDER_TEMPORARY_ERROR"},502);
+    if(code==="INVALID_MAX_RESULTS")return json({ok:false,error:"maxResults debe ser un número entre 1 y 20."},400);
+    if(code==="OPEN_METEO_INVALID_INPUT")return json({ok:false,error:"Las coordenadas o los días de pronóstico no son válidos."},400);
+    if(code==="OPEN_METEO_ACTION_NOT_ALLOWED")return json({ok:false,error:"La acción meteorológica solicitada no está permitida."},403);
+    if(code==="OPEN_METEO_RESPONSE_TOO_LARGE")return json({ok:false,error:"El proveedor devolvió una respuesta demasiado grande."},502);
+    if(code.startsWith("OPEN_METEO_"))return json({ok:false,error:"Open-Meteo no pudo completar la consulta."},502);
+    return json({ok:false,error:"El conector no pudo completar la acción."},502);
+  }
+}
+
+export const _test = { parseRepository, validateBranch, validateManifest, validatePluginManifest, safeEqual, readGitHubFile, githubRepositoryMetadata, resolveGitHubCommit, loadPluginSnapshot, pluginContextHash, pluginCanonicalize, verifyPluginDevice, pluginB64UrlEncode, validatePluginExecution };
 
 export default {
   async fetch(request, env) {
@@ -535,8 +647,12 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     let response;
-    if (url.pathname === "/health" && request.method === "GET") {
-      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.3.2" });
+    if (url.pathname === "/oauth/google/callback" && request.method === "GET") {
+      response = await completeGoogleCalendarOAuth(env, url);
+    } else if (url.pathname === "/api/plugins/google-calendar/connect" && request.method === "POST") {
+      response = await beginGoogleCalendarConnect(request, env);
+    } else if (url.pathname === "/health" && request.method === "GET") {
+      response = json({ ok: true, service: "katia-extensions-skills-api", version: "0.4.0" });
     } else if (url.pathname === "/api/skills/submit" && request.method === "POST") {
       response = await submitSkill(request, env);
     } else if (url.pathname === "/api/skills/catalog" && request.method === "GET") {
@@ -547,6 +663,8 @@ export default {
       response = await publicPluginCatalog(env);
     } else if (url.pathname === "/api/plugins/identity/challenge" && request.method === "POST") {
       response = await pluginIdentityChallenge(request, env);
+    } else if (url.pathname === "/api/plugins/execute" && request.method === "POST") {
+      response = await executePluginAction(request, env);
     } else if (["/api/plugins/installed","/api/plugins/install","/api/plugins/status","/api/plugins/uninstall"].includes(url.pathname) && request.method === "POST") {
       response = await handlePluginInstallRoute(request, env, url.pathname);
     } else if (url.pathname === "/api/admin/submissions" && request.method === "GET") {
