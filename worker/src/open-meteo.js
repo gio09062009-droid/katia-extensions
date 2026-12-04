@@ -44,9 +44,37 @@ function validateInput(input, actionId) {
 async function readLimitedJson(response) {
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (declaredLength > MAX_RESPONSE_BYTES) throw new Error("OPEN_METEO_RESPONSE_TOO_LARGE");
-  const body = await response.text();
-  if (new TextEncoder().encode(body).byteLength > MAX_RESPONSE_BYTES) {
-    throw new Error("OPEN_METEO_RESPONSE_TOO_LARGE");
+  const reader = response.body && response.body.getReader();
+  let body = "";
+  if (!reader) {
+    body = await response.text();
+    if (new TextEncoder().encode(body).byteLength > MAX_RESPONSE_BYTES) {
+      throw new Error("OPEN_METEO_RESPONSE_TOO_LARGE");
+    }
+  } else {
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error("OPEN_METEO_RESPONSE_TOO_LARGE");
+      }
+      chunks.push(part.value);
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      body = new TextDecoder("utf-8", { fatal: true }).decode(merged);
+    } catch {
+      throw new Error("OPEN_METEO_INVALID_RESPONSE");
+    }
   }
   try {
     return JSON.parse(body);
