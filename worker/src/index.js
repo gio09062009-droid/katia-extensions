@@ -590,6 +590,10 @@ async function executePluginAction(request, env) {
     if(code==="GOOGLE_CALENDAR_RECONNECT_REQUIRED")return json({ok:false,error:"La conexión con Google venció. Volvé a conectar tu cuenta.",code:"RECONNECT_REQUIRED"},409);
     if(code==="GOOGLE_TOKEN_REFRESH_FAILED")return json({ok:false,error:"Google no pudo renovar el acceso temporal.",code:"PROVIDER_TEMPORARY_ERROR"},502);
     if(code==="INVALID_MAX_RESULTS")return json({ok:false,error:"maxResults debe ser un número entre 1 y 20."},400);
+    if(code==="OPEN_METEO_INVALID_INPUT")return json({ok:false,error:"Las coordenadas o los días de pronóstico no son válidos."},400);
+    if(code==="OPEN_METEO_ACTION_NOT_ALLOWED")return json({ok:false,error:"La acción meteorológica solicitada no está permitida."},403);
+    if(code==="OPEN_METEO_RESPONSE_TOO_LARGE")return json({ok:false,error:"El proveedor devolvió una respuesta demasiado grande."},502);
+    if(code.startsWith("OPEN_METEO_"))return json({ok:false,error:"Open-Meteo no pudo completar la consulta."},502);
     return json({ok:false,error:"El conector no pudo completar la acción."},502);
   }
 }
