@@ -1,8 +1,8 @@
 import { executeGoogleCalendarAction } from "./google-calendar.js";
 import { executeOpenMeteoAction } from "./open-meteo.js";
 
-const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,79}$/;
-const ACTION_PATTERN = /^[a-z0-9][a-z0-9-]{1,49}$/;
+const ID_PATTERN = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
+const ACTION_PATTERN = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
 const BUILTIN_ADAPTERS = Object.freeze({
   "google-calendar-reader": Object.freeze({ execute: executeGoogleCalendarAction }),
   "katia-weather": Object.freeze({ execute: executeOpenMeteoAction })
@@ -49,7 +49,7 @@ export function validatePluginExecution(body, context = null) {
       : manifest.permissions.length === 1
         ? [manifest.permissions[0]]
         : [];
-  if (!requiredPermissions.length ||
+  if (!Array.isArray(requiredPermissions) ||
       requiredPermissions.some(permission =>
         typeof permission !== "string" ||
         !manifest.permissions.includes(permission) ||
