@@ -303,7 +303,7 @@ function validateCanonicalPluginManifest(m) {
   if (m.apiVersion !== "katia.plugin/v1") throw new Error("Versión de API de Plugin no compatible.");
   if (typeof m.id !== "string" || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(m.id)) throw new Error("ID de Plugin inválido.");
   if (typeof m.name !== "string" || !m.name.trim() || m.name.length > 100) throw new Error("Nombre de Plugin inválido.");
-  if (typeof m.version !== "string" || !/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
+  if (typeof m.version !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
   if (typeof m.description !== "string" || !m.description.trim() || m.description.length > 500) throw new Error("Descripción de Plugin inválida.");
   if (!Array.isArray(m.permissions) || m.permissions.length > 100 || new Set(m.permissions).size !== m.permissions.length ||
       m.permissions.some(permission => typeof permission !== "string" || permission.length > 128 || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission))) {
