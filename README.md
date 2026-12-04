@@ -65,7 +65,7 @@ Ejemplo de formato: [examples/plugin](examples/plugin/README.md).
 
 ## Backend y endpoints
 
-Worker: `katia-extensions-skills-api` (API v0.2.0). Infraestructura compartida, pero rutas, validadores, tablas y limitadores separados para Skills y Plugins.
+Worker: `katia-extensions-skills-api` (API v0.4.0 en la rama de desarrollo). Infraestructura compartida, pero rutas, validadores, tablas y limitadores separados para Skills y Plugins.
 
 | Método | Ruta | Acceso |
 |---|---|---|
