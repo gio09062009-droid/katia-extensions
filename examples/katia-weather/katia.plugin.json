@@ -26,12 +26,28 @@
   ],
   "actions": [
     {
-      "id": "get-forecast",
-      "name": "Consultar pronóstico",
-      "description": "Declara una consulta de lectura de pronóstico meteorológico para coordenadas proporcionadas por el usuario.",
+      "id": "get-current",
+      "name": "Consultar condiciones actuales",
+      "description": "Lee las condiciones actuales para coordenadas confirmadas por el usuario.",
       "method": "GET",
       "path": "/v1/forecast",
-      "risk": "read"
+      "risk": "read",
+      "requiredPermissions": [
+        "weather.current.read",
+        "location.coordinates.use"
+      ]
+    },
+    {
+      "id": "get-forecast",
+      "name": "Consultar pronóstico",
+      "description": "Lee el pronóstico diario para coordenadas confirmadas por el usuario.",
+      "method": "GET",
+      "path": "/v1/forecast",
+      "risk": "read",
+      "requiredPermissions": [
+        "weather.forecast.read",
+        "location.coordinates.use"
+      ]
     }
   ],
   "entrypoint": {
