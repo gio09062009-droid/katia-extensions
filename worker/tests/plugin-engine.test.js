@@ -48,9 +48,64 @@ test("requires explicit confirmation for write actions", () => {
   assert.equal(confirmed.action.id, "delete-event");
 });
 
+test("requires every permission declared by a multi-permission action", () => {
+  const multiManifest = {
+    id: "katia-weather",
+    permissions: ["weather.forecast.read", "location.coordinates.use"],
+    actions: [{
+      id: "get-forecast",
+      method: "GET",
+      risk: "read",
+      requiredPermissions: ["weather.forecast.read", "location.coordinates.use"]
+    }]
+  };
+  const allowed = validatePluginExecution(
+    { pluginId: "katia-weather", actionId: "get-forecast" },
+    { manifest: multiManifest, grantedPermissions: ["weather.forecast.read", "location.coordinates.use"] }
+  );
+  assert.equal(allowed.action.id, "get-forecast");
+  const denied = validatePluginExecution(
+    { pluginId: "katia-weather", actionId: "get-forecast" },
+    { manifest: multiManifest, grantedPermissions: ["weather.forecast.read"] }
+  );
+  assert.equal(denied.status, 403);
+});
+
 test("does not expose a generic or manifest-controlled network adapter", () => {
   assert.equal(getBuiltinAdapter("calendar-reader"), null);
   assert.equal(getBuiltinAdapter("https://attacker.example"), null);
+});
+
+test("manifest validator accepts multiple requiredPermissions and rejects undeclared permissions", () => {
+  const valid = {
+    manifest_version: "1.0",
+    id: "katia-weather",
+    name: "Katia Weather",
+    version: "0.1.0",
+    description: "Read current weather and forecasts.",
+    provider: { name: "Open-Meteo", website: "https://open-meteo.com" },
+    auth: { type: "none" },
+    permissions: ["weather.forecast.read", "location.coordinates.use"],
+    categories: ["weather"],
+    capabilities: ["weather.forecast"],
+    actions: [{
+      id: "get-forecast",
+      name: "Get forecast",
+      description: "Read a forecast for user-confirmed coordinates.",
+      method: "GET",
+      path: "/v1/forecast",
+      risk: "read",
+      requiredPermissions: ["weather.forecast.read", "location.coordinates.use"]
+    }],
+    entrypoint: { type: "declarative", path: "instructions.md" }
+  };
+  assert.deepEqual(
+    _test.validatePluginManifest(structuredClone(valid)).actions[0].requiredPermissions,
+    ["weather.forecast.read", "location.coordinates.use"]
+  );
+  const invalid = structuredClone(valid);
+  invalid.actions[0].requiredPermissions.push("calendar.read");
+  assert.throws(() => _test.validatePluginManifest(invalid), /permisos requeridos/);
 });
 
 test("manifest validator accepts declared action permissions and rejects undeclared ones", () => {
