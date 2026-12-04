@@ -57,9 +57,9 @@ El manifiesto y las instrucciones de referencia están en [examples/google-calen
 4. D1 guarda el Plugin en una tabla separada, con estado `pending_review`.
 5. El catálogo público muestra únicamente Plugins aprobados.
 
-Formato: `katia.plugin.json`. Cada Plugin declara proveedor, tipo de autenticación (`none`, `oauth2` o `api_key`), permisos, capacidades, acciones HTTP relativas y riesgo (`read`/`write`), más instrucciones declarativas.
+Formato canónico: `apiVersion: "katia.plugin/v1"`, compartido por SDK, Store y Runtime. Cada acción declara `requiredPermissions`; el validador comprueba que todos estén en la lista superior. El importador GitHub legado incorpora un adaptador de compatibilidad: agrega `instructions.md` como punto de entrada y limita las acciones sin metadatos de transporte a GET/read. El formato histórico `manifest_version: "1.0"` continúa aceptado para conectores OAuth heredados.
 
-**Seguridad del motor actual:** no admite código ejecutable, dominios en las rutas de acciones ni credenciales dentro del manifiesto. La ruta `/api/plugins/execute` valida solicitudes y permisos, pero todavía no hay adaptadores oficiales habilitados: responde `501 ADAPTER_NOT_CONFIGURED` y no llama a servicios externos. Las declaraciones siguen sujetas a revisión humana.
+**Seguridad del motor actual:** no admite código ejecutable ni adaptadores de red genéricos. Las acciones se despachan únicamente a conectores oficiales fijados en el servidor. Open-Meteo usa un host y parámetros fijos; Google Calendar solicita solo lectura. Las instalaciones requieren consentimiento explícito por permiso. Los conectores están en rama de desarrollo y no se consideran operativos hasta completar CI, configuración y pruebas de staging.
 
 Ejemplo de formato: [examples/plugin](examples/plugin/README.md).
 
