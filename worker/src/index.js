@@ -297,13 +297,54 @@ async function adminReview(request, env, id) {
 
 
 const PLUGIN_KEYS = new Set(["manifest_version","id","name","version","description","provider","auth","permissions","categories","capabilities","actions","entrypoint"]);
+const CANONICAL_PLUGIN_KEYS = ["apiVersion","id","version","name","description","permissions","actions"];
+function validateCanonicalPluginManifest(m) {
+  for (const key of Object.keys(m)) if (!CANONICAL_PLUGIN_KEYS.includes(key)) throw new Error("Campo no permitido en el manifiesto katia.plugin/v1: " + key);
+  if (m.apiVersion !== "katia.plugin/v1") throw new Error("Versión de API de Plugin no compatible.");
+  if (typeof m.id !== "string" || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(m.id)) throw new Error("ID de Plugin inválido.");
+  if (typeof m.name !== "string" || !m.name.trim() || m.name.length > 100) throw new Error("Nombre de Plugin inválido.");
+  if (typeof m.version !== "string" || !/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
+  if (typeof m.description !== "string" || !m.description.trim() || m.description.length > 500) throw new Error("Descripción de Plugin inválida.");
+  if (!Array.isArray(m.permissions) || m.permissions.length > 100 || new Set(m.permissions).size !== m.permissions.length ||
+      m.permissions.some(permission => typeof permission !== "string" || permission.length > 128 || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission))) {
+    throw new Error("Lista de permisos del Plugin inválida.");
+  }
+  if (!Array.isArray(m.actions) || m.actions.length < 1 || m.actions.length > 50) throw new Error("El Plugin debe declarar entre 1 y 50 acciones.");
+  const ids = new Set();
+  for (const action of m.actions) {
+    if (!action || typeof action !== "object" || Array.isArray(action)) throw new Error("Cada acción debe ser un objeto.");
+    for (const key of Object.keys(action)) if (!["id","name","description","requiredPermissions"].includes(key)) throw new Error("Campo de acción no permitido: " + key);
+    if (typeof action.id !== "string" || !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(action.id) || ids.has(action.id)) throw new Error("ID de acción inválido o repetido.");
+    ids.add(action.id);
+    if (typeof action.name !== "string" || !action.name.trim() || action.name.length > 100) throw new Error("Nombre de acción inválido.");
+    if (typeof action.description !== "string" || !action.description.trim() || action.description.length > 500) throw new Error("Descripción de acción inválida.");
+    if (!Array.isArray(action.requiredPermissions) || action.requiredPermissions.length > 100 ||
+        new Set(action.requiredPermissions).size !== action.requiredPermissions.length ||
+        action.requiredPermissions.some(permission => typeof permission !== "string" || permission.length > 128 ||
+          !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission) || !m.permissions.includes(permission))) {
+      throw new Error("Permisos requeridos por la acción inválidos o no declarados.");
+    }
+    // The legacy GitHub importer is declarative and read-only by default.
+    // Provider-specific adapters are selected server-side, never from the manifest.
+    action.method = "GET";
+    action.path = "/v1/actions/" + action.id.replace(/\\./g, "-");
+    action.risk = "read";
+  }
+  m.provider = { name: "Publicador de GitHub" };
+  m.auth = { type: "none" };
+  m.categories = [];
+  m.capabilities = [];
+  m.entrypoint = { type: "declarative", path: "instructions.md" };
+  return m;
+}
 function validatePluginManifest(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) throw new Error("El manifiesto del Plugin debe ser un objeto JSON.");
+  if (m.apiVersion === "katia.plugin/v1") return validateCanonicalPluginManifest(m);
   for (const k of Object.keys(m)) if (!PLUGIN_KEYS.has(k)) throw new Error("Campo no permitido en el manifiesto del Plugin: " + k);
   if (m.manifest_version !== "1.0") throw new Error("Versión de manifiesto de Plugin no compatible.");
   if (typeof m.id !== "string" || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(m.id)) throw new Error("ID de Plugin inválido.");
   if (typeof m.name !== "string" || !m.name.trim() || m.name.length > 100) throw new Error("Nombre de Plugin inválido.");
-  if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
+  if (typeof m.version !== "string" || !/^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(m.version)) throw new Error("Versión de Plugin inválida.");
   if (typeof m.description !== "string" || !m.description.trim() || m.description.length > 500) throw new Error("Descripción de Plugin inválida.");
   if (!m.provider || typeof m.provider !== "object" || Array.isArray(m.provider)) throw new Error("Falta el proveedor del Plugin.");
   for (const k of Object.keys(m.provider)) if (!["name","website"].includes(k)) throw new Error("Campo de proveedor no permitido.");
@@ -330,18 +371,18 @@ function validatePluginManifest(m) {
     ids.add(a.id);
     if (a.permission !== undefined && a.requiredPermissions !== undefined) throw new Error("Usá permission o requiredPermissions, no ambos.");
     if (a.permission !== undefined && (typeof a.permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(a.permission) || !m.permissions.includes(a.permission))) throw new Error("Cada permiso de acción debe estar declarado en permissions.");
-    if (a.requiredPermissions !== undefined && (!Array.isArray(a.requiredPermissions) || a.requiredPermissions.length < 1 || a.requiredPermissions.length > 20 || new Set(a.requiredPermissions).size !== a.requiredPermissions.length || a.requiredPermissions.some(permission => typeof permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission) || !m.permissions.includes(permission)))) throw new Error("Todos los permisos requeridos por la acción deben ser únicos y estar declarados en permissions.");
+    if (a.requiredPermissions !== undefined && (!Array.isArray(a.requiredPermissions) || a.requiredPermissions.length > 100 || new Set(a.requiredPermissions).size !== a.requiredPermissions.length || a.requiredPermissions.some(permission => typeof permission !== "string" || !/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/.test(permission) || !m.permissions.includes(permission))) throw new Error("Todos los permisos requeridos por la acción deben ser únicos y estar declarados en permissions.");
     if (typeof a.name !== "string" || !a.name.trim() || a.name.length > 80) throw new Error("Nombre de acción inválido.");
     if (typeof a.description !== "string" || !a.description.trim() || a.description.length > 300) throw new Error("Descripción de acción inválida.");
     if (!["GET","POST","PUT","PATCH","DELETE"].includes(a.method)) throw new Error("Método HTTP de acción no permitido.");
-    if (typeof a.path !== "string" || a.path.length > 160 || !a.path.startsWith("/") || a.path.startsWith("//") || !/^\/[A-Za-z0-9._~/-]*$/.test(a.path) || a.path.split("/").some(p => p === "." || p === "..")) throw new Error("La ruta de acción debe ser relativa y segura.");
+    if (typeof a.path !== "string" || a.path.length > 160 || !a.path.startsWith("/") || a.path.startsWith("//") || !/^\\/[A-Za-z0-9._~/-]*$/.test(a.path) || a.path.split("/").some(p => p === "." || p === "..")) throw new Error("La ruta de acción debe ser relativa y segura.");
     if (!["read","write"].includes(a.risk) || (a.method === "GET" && a.risk !== "read") || (a.method !== "GET" && a.risk !== "write")) throw new Error("El nivel de riesgo no coincide con el método HTTP.");
   }
   if (!m.entrypoint || typeof m.entrypoint !== "object" || Array.isArray(m.entrypoint)) throw new Error("El Plugin debe tener instrucciones declarativas.");
   for (const k of Object.keys(m.entrypoint)) if (!["type", "path"].includes(k)) throw new Error("Campo no permitido en el punto de entrada del Plugin.");
   if (m.entrypoint.type !== "declarative" || typeof m.entrypoint.path !== "string") throw new Error("El Plugin debe tener instrucciones declarativas.");
   const p = m.entrypoint.path;
-  if (p.length > 180 || p.startsWith("/") || p.split("/").some(x => !x || x === "." || x === ".." || x.includes("\\")) || !/\.(md|txt)$/i.test(p)) throw new Error("Las instrucciones deben ser un archivo interno .md o .txt.");
+  if (p.length > 180 || p.startsWith("/") || p.split("/").some(x => !x || x === "." || x === ".." || x.includes("\\\\")) || !/\\.(md|txt)$/i.test(p)) throw new Error("Las instrucciones deben ser un archivo interno .md o .txt.");
   return m;
 }
 async function loadPluginSnapshot(repository, branchInput) {
