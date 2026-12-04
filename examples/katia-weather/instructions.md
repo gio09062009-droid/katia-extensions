@@ -39,15 +39,15 @@ La ubicación debe ser elegida o confirmada por el usuario. No se debe solicitar
 
 ## Límites actuales
 
-Este paquete declara metadatos para revisión. El adaptador Open-Meteo de la rama experimental usa exclusivamente `https://api.open-meteo.com/v1/forecast`, parámetros fijos, coordenadas validadas y un límite de respuesta. No se ejecuta código del repositorio ni se permite elegir un destino de red.
+Este paquete declara metadatos canónicos para revisión. El adaptador Open-Meteo de la rama experimental usa exclusivamente `https://api.open-meteo.com/v1/forecast`, parámetros fijos, coordenadas validadas y un límite de respuesta. No se ejecuta código del repositorio ni se permite elegir un destino de red.
 
 ## Estado
 
 - [x] Manifiesto declarativo inicial.
 - [x] Permisos de solo lectura declarados.
 - [x] Uso de coordenadas sujeto a consentimiento.
-- [ ] Validación con el validador del Worker.
+- [x] Validación estática con el validador del Worker de desarrollo.
 - [ ] Revisión humana del paquete.
-- [ ] Adaptador HTTP seguro y limitado.
+- [x] Adaptador HTTP limitado en la rama experimental del motor.
 - [ ] Pruebas de integración en staging.
 - [ ] Integración con Katia AI.
