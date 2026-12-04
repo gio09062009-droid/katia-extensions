@@ -1,9 +1,11 @@
 import { executeGoogleCalendarAction } from "./google-calendar.js";
+import { executeOpenMeteoAction } from "./open-meteo.js";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,79}$/;
 const ACTION_PATTERN = /^[a-z0-9][a-z0-9-]{1,49}$/;
 const BUILTIN_ADAPTERS = Object.freeze({
-  "google-calendar-reader": Object.freeze({ execute: executeGoogleCalendarAction })
+  "google-calendar-reader": Object.freeze({ execute: executeGoogleCalendarAction }),
+  "katia-weather": Object.freeze({ execute: executeOpenMeteoAction })
 });
 
 /**
@@ -40,11 +42,20 @@ export function validatePluginExecution(body, context = null) {
       (action.method !== "GET" && action.risk !== "write")) {
     return { error: "La política de riesgo de la acción no es válida.", status: 403 };
   }
-  const permission = action.permission ||
-    (manifest.permissions.length === 1 ? manifest.permissions[0] : null);
-  if (!permission || !manifest.permissions.includes(permission) ||
-      !grantedPermissions.includes(permission)) {
-    return { error: "El permiso necesario para esta acción no fue concedido.", status: 403 };
+  const requiredPermissions = Array.isArray(action.requiredPermissions)
+    ? action.requiredPermissions
+    : action.permission
+      ? [action.permission]
+      : manifest.permissions.length === 1
+        ? [manifest.permissions[0]]
+        : [];
+  if (!requiredPermissions.length ||
+      requiredPermissions.some(permission =>
+        typeof permission !== "string" ||
+        !manifest.permissions.includes(permission) ||
+        !grantedPermissions.includes(permission)
+      )) {
+    return { error: "No se concedieron todos los permisos necesarios para esta acción.", status: 403 };
   }
   if (action.risk === "write" && body.confirmWrite !== true) {
     return { error: "Esta acción modifica datos y requiere confirmación explícita.", status: 409 };
