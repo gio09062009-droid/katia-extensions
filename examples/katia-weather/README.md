@@ -1,16 +1,16 @@
 # Katia Weather — paquete de demostración
 
-Este directorio contiene el manifiesto y las instrucciones declarativas iniciales de Katia Weather.
+Este directorio es un ejemplo dentro del repositorio del motor, no un repositorio publicable por sí mismo. Para usarlo como fuente de envío, copiá el contenido de esta carpeta a la raíz de un repositorio independiente: el Worker busca `katia.plugin.json` en la raíz y resuelve `instructions.md` desde allí.
 
 ## Archivos
 
-- `katia.plugin.json`: manifiesto `katia.plugin/v1`.
+- `katia.plugin.json`: manifiesto declarativo legado `manifest_version: "1.0"` con permisos requeridos por acción.
 - `instructions.md`: propósito, permisos, datos previstos y límites.
 
 ## Estado
 
-Es un ejemplo de desarrollo dentro de una rama separada. No se ha enviado al catálogo público, no está aprobado, no está instalado y no se ejecuta.
+Es un ejemplo de desarrollo dentro de una rama separada. El manifiesto conserva el formato aceptado por el Worker legado y añade `requiredPermissions` por acción, que requiere la actualización experimental del motor. No está enviado al catálogo, aprobado, instalado ni conectado a Katia AI.
 
-Antes de publicarlo se requiere validar el manifiesto con el Worker, revisar la política del proveedor, definir el adaptador HTTP con destinos permitidos y probar el tratamiento de ubicación y errores en staging.
+Antes de publicarlo se requiere integrar la validación de `requiredPermissions`, ejecutar las pruebas del adaptador Open-Meteo en CI y probar la integración completa en staging. El Worker de producción no debe recibir este ejemplo hasta aprobar esa migración.
 
 No modificar Katia AI ni su Worker de producción desde este ejemplo.
