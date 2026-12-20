@@ -125,7 +125,7 @@ export function detectGitHubComponents(paths) {
     const packagePath = parent || ".";
 
     if (name === "SKILL.md") {
-      addComponent(found, `skill:${packagePath}`, "agent-skill", packagePath, "needs_validation", "Se detectó SKILL.md; falta validar frontmatter, contenido y recursos.");
+      addComponent(found, `agent-skill:${packagePath}`, "agent-skill", packagePath, "needs_validation", "Se detectó SKILL.md; falta validar frontmatter, contenido y recursos.");
     }
     if (name === "katia.skill.json") {
       addComponent(found, `katia-skill:${packagePath}`, "katia-skill", packagePath, "needs_validation", "Se detectó el manifiesto de Skill de Katya.");
@@ -147,13 +147,6 @@ export function detectGitHubComponents(paths) {
     }
   }
 
-  const hasSkillDirectory = normalized.some(path => path.startsWith("skills/") && path.endsWith("/SKILL.md"));
-  if (hasSkillDirectory) {
-    for (const path of normalized.filter(item => item.startsWith("skills/") && item.endsWith("/SKILL.md"))) {
-      const packagePath = path.slice(0, -"/SKILL.md".length);
-      addComponent(found, `agent-skill:${packagePath}`, "agent-skill", packagePath, "needs_validation", "Skill incluida dentro del directorio skills/.");
-    }
-  }
   if (files.has(".claude-plugin/plugin.json")) {
     const plugin = found.get("claude-plugin:.");
     if (plugin) {
