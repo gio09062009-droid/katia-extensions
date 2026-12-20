@@ -31,9 +31,17 @@ function decodeSegment(value) {
  */
 export function parseGitHubImportUrl(input, options = {}) {
   if (typeof input !== "string" || input.length > 2048) return invalid("Pegá una URL válida de GitHub.");
+  const trimmed = input.trim();
+  const rawPathMatch = trimmed.match(/^https:\/\/[^/?#]+(\/[^?#]*)?/i);
+  if (!rawPathMatch) return invalid("La URL no tiene un formato válido.");
+  const rawPath = rawPathMatch[1] || "/";
+  const rawSegments = rawPath.split("/").filter(Boolean).map(decodeSegment);
+  if (rawSegments.some(segment => segment === null || segment === "." || segment === ".." || segment.includes("/") || segment.includes("\\\\"))) {
+    return invalid("La ruta de GitHub contiene segmentos no válidos.");
+  }
   let url;
   try {
-    url = new URL(input.trim());
+    url = new URL(trimmed);
   } catch {
     return invalid("La URL no tiene un formato válido.");
   }
@@ -127,6 +135,9 @@ export function detectGitHubComponents(paths) {
     }
     if (name === "plugin.json" && parent === ".claude-plugin") {
       addComponent(found, "claude-plugin:.", "claude-code-plugin", ".", "partial", "Se detectó un Plugin de Claude Code; cada componente requiere un adaptador compatible.");
+    }
+    if (name === "plugin.json" && parent === ".") {
+      addComponent(found, "agent-plugin:.", "agent-plugin", ".", "needs_validation", "Se detectó un manifiesto de Agent Plugin; falta validar sus componentes y permisos.");
     }
     if ((name === "mcp.json" || name === ".mcp.json") && !found.has(`mcp:${packagePath}`)) {
       addComponent(found, `mcp:${packagePath}`, "mcp-declaration", packagePath, "pending_connection", "La declaración MCP puede importarse, pero conectar o ejecutar el servidor requiere aprobación.");
