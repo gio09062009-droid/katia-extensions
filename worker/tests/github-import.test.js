@@ -15,6 +15,9 @@ test("accepts a repository root URL and normalizes it", () => {
 });
 
 test("accepts tree and blob URLs with a pinned ref", () => {
+  const branchRoot = parseGitHubImportUrl("https://github.com/owner/project/tree/main");
+  assert.equal(branchRoot.ok, true);
+  assert.equal(branchRoot.path, "");
   const tree = parseGitHubImportUrl("https://github.com/owner/project/tree/main/skills/weather");
   assert.equal(tree.source, "tree");
   assert.equal(tree.ref, "main");
@@ -58,12 +61,13 @@ test("detects multiple package formats in a single repository", () => {
     "plugins/calendar/katia.plugin.json",
     ".claude-plugin/plugin.json",
     "mcp.json",
+    "plugin.json",
     "docs/guide.md"
   ]);
   assert.equal(result.ok, true);
   assert.deepEqual(
     result.components.map(item => item.type).sort(),
-    ["agent-skill", "claude-code-plugin", "documentation", "katia-plugin", "mcp-declaration"].sort()
+    ["agent-skill", "agent-plugin", "claude-code-plugin", "documentation", "katia-plugin", "mcp-declaration"].sort()
   );
   assert.ok(result.components.some(item => item.status === "pending_connection"));
 });
