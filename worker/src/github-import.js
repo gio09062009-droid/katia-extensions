@@ -87,7 +87,7 @@ export function parseGitHubImportUrl(input, options = {}) {
   const pathParts = options.ref ? rest.slice(refSegments.length) : rest.slice(1);
   const path = pathParts.join("/");
   if (!REF_PATTERN.test(ref) || !safeRepositoryPath(path)) return invalid("La referencia o ruta indicada no es válida.");
-  if (kind === "blob" && path.endsWith("/")) return invalid("La ruta del archivo no es válida.");
+  if (kind === "blob" && (!path || path.endsWith("/"))) return invalid("La ruta del archivo no es válida.");
   return { ok: true, source: kind, owner, repository, ref, path, canonicalRepositoryUrl: `https://github.com/${owner}/${repository}` };
 }
 
@@ -136,7 +136,7 @@ export function detectGitHubComponents(paths) {
     if (name === "plugin.json" && parent === ".claude-plugin") {
       addComponent(found, "claude-plugin:.", "claude-code-plugin", ".", "partial", "Se detectó un Plugin de Claude Code; cada componente requiere un adaptador compatible.");
     }
-    if (name === "plugin.json" && parent === ".") {
+    if (name === "plugin.json" && parent === "") {
       addComponent(found, "agent-plugin:.", "agent-plugin", ".", "needs_validation", "Se detectó un manifiesto de Agent Plugin; falta validar sus componentes y permisos.");
     }
     if ((name === "mcp.json" || name === ".mcp.json") && !found.has(`mcp:${packagePath}`)) {
