@@ -30,4 +30,6 @@ This prototype does not:
 - Connect MCP servers or external accounts.
 - Execute scripts, hooks, commands, dependency managers, or project builds.
 
-Unknown repositories are classified as read-only inspection only. The next backend step is a bounded GitHub tree fetch pinned to a commit SHA, followed by per-component manifest validation and package digest verification. Only after those steps should the installer orchestrate existing Skills/Plugin registration.
+Unknown repositories are classified as read-only inspection only. The bounded GitHub tree fetcher is now implemented in `worker/src/github-tree-fetcher.js`. It resolves the default or selected ref to a commit SHA, reads the recursive Git tree, rejects truncated/oversized trees, ignores symlinks/submodules, and filters a requested package subdirectory. It accepts an optional server-side GitHub token; without one, GitHub's unauthenticated REST API rate limit applies. No token is configured by this prototype.
+
+Automated Worker CI currently passes 76 tests, including the new URL parser, component detector, and tree fetcher. The next backend step is to connect these pure modules into a single inspect endpoint, fetch and validate each detected manifest, and compute package digests. Only after those steps should the installer orchestrate existing Skills/Plugin registration.
