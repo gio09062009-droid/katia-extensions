@@ -70,9 +70,13 @@ export function parseGitHubImportUrl(input, options = {}) {
   }
 
   if (kind !== "tree" && kind !== "blob") return invalid("Solo se admiten enlaces a repositorios, carpetas (tree) o archivos (blob).");
-  if (rest.length < 2) return invalid("El enlace debe incluir una referencia y una ruta.");
+  if (rest.length < 1) return invalid("El enlace debe incluir una referencia.");
   const ref = options.ref || rest[0];
-  const pathParts = options.ref ? rest : rest.slice(1);
+  const refSegments = options.ref ? String(options.ref).split("/") : [rest[0]];
+  if (options.ref && rest.length <= refSegments.length) {
+    return { ok: true, source: kind, owner, repository, ref, path: "", canonicalRepositoryUrl: `https://github.com/${owner}/${repository}` };
+  }
+  const pathParts = options.ref ? rest.slice(refSegments.length) : rest.slice(1);
   const path = pathParts.join("/");
   if (!REF_PATTERN.test(ref) || !safeRepositoryPath(path)) return invalid("La referencia o ruta indicada no es válida.");
   if (kind === "blob" && path.endsWith("/")) return invalid("La ruta del archivo no es válida.");
