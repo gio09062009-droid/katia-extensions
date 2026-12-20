@@ -86,7 +86,7 @@ export function parseGitHubImportUrl(input, options = {}) {
   }
   const pathParts = options.ref ? rest.slice(refSegments.length) : rest.slice(1);
   const path = pathParts.join("/");
-  if (!REF_PATTERN.test(ref) || !safeRepositoryPath(path)) return invalid("La referencia o ruta indicada no es válida.");
+  if (!REF_PATTERN.test(ref) || (path && !safeRepositoryPath(path))) return invalid("La referencia o ruta indicada no es válida.");
   if (kind === "blob" && (!path || path.endsWith("/"))) return invalid("La ruta del archivo no es válida.");
   return { ok: true, source: kind, owner, repository, ref, path, canonicalRepositoryUrl: `https://github.com/${owner}/${repository}` };
 }
