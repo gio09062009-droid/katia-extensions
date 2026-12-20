@@ -1,0 +1,28 @@
+{
+  "manifest_version": "1.0",
+  "id": "katia-code-assistant",
+  "name": "Katia Code Assistant",
+  "version": "0.1.0",
+  "description": "Ayuda a comprender, revisar y planificar cambios de código con explicaciones claras y propuestas verificables.",
+  "publisher": {
+    "name": "Katia AI",
+    "repository": "gio09062009-droid/katia-extensions"
+  },
+  "categories": [
+    "development",
+    "programming"
+  ],
+  "capabilities": [
+    "code.explain",
+    "code.inspect",
+    "code.modify",
+    "code.test",
+    "code.git"
+  ],
+  "permissions": [],
+  "entrypoint": {
+    "type": "declarative",
+    "path": "SKILL.md"
+  },
+  "license": "MIT"
+}
